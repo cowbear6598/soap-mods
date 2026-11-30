@@ -14,7 +14,6 @@ import { ciTab } from './tabs/ci'
 import type { TabBody, TabContext } from './tabs/context'
 import { diffTab } from './tabs/diff'
 import { filesTab } from './tabs/files'
-import { httpPageBar } from './tabs/http'
 import { logTab } from './tabs/log'
 import { mrTab } from './tabs/mr'
 import { docsTab } from './tabs/docs'
@@ -151,7 +150,6 @@ export function renderPanel(drawUi: Ui, d: PanelData, a: Actions, press: Press) 
     <Box flexDirection="column" gap={1} flexGrow={1}>
       <Box flexDirection="column">
         {isGit ? subTabBar(ctx, 'git', d.view.files.some(isConflict) ? { conflict: DANGER } : {}) : hasSubTabs(d.tab) && subTabBar(ctx, d.tab)}
-        {d.tab === 'tools' && d.subTabs.tools === 'http' && [httpPageBar(ctx), divider(w)]}
       </Box>
       <Box flexDirection="column" gap={1} paddingX={1}>
         {isGit && d.view.error !== '' && <Text color="error">{d.view.error}</Text>}

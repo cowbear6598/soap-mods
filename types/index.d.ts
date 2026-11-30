@@ -4,8 +4,8 @@ export type OldTabId = 'services' | 'db' | 'spec'
 export type GitSubTab = 'diff' | 'branch' | 'log' | 'ci' | 'mr' | 'conflict'
 /** The Docs tab's sub tabs: the plans under `.soap/tasks`, and the wiki pages under `.soap/wiki`. */
 export type DocsSubTab = 'spec' | 'wiki'
-/** The Tools tab's sub tabs: the local services, SQL Server, and the requests in `.soap/http`. */
-export type ToolsSubTab = 'services' | 'db' | 'http'
+/** The Tools tab's sub tabs: the local services and SQL Server. */
+export type ToolsSubTab = 'services' | 'db'
 /** The tabs that have sub tabs, and the sub tab each one shows. */
 export type SubTabs = { git: GitSubTab; docs: DocsSubTab; tools: ToolsSubTab }
 /** Sub tabs an older load may have kept under the Docs tab's old id: read as docs. */
@@ -640,134 +640,6 @@ export type MrView = {
   actionError: string
 }
 
-/** A header of a request or a response. */
-export type HttpHeader = { name: string; value: string }
-
-/** `# @capture name = body.a.b`: after a 2xx, the value at that path of the JSON response becomes the variable `name`. */
-export type HttpCapture = { name: string; path: string }
-
-/** One request of a `.http` file under `.soap/http` (REST Client / JetBrains format), as written: `{{name}}` not yet replaced. */
-export type HttpRequest = {
-  /** `<file>#<index>`. */
-  id: string
-  /** The file's path under `.soap/http`: `name.http`, or `folder/name.http` (one level of folders). */
-  file: string
-  /** It is its file's only request: the file's name is its name, and editing it can rename or move the file. */
-  isOwnFile: boolean
-  /** Its place in the file, from 0. */
-  index: number
-  /** Its block of the file (httpBlocks: block 0 is before the first `###`), and that block's text as written, its ending blank lines left out. */
-  block: number
-  raw: string
-  /** The text after `###`, else `# @name`, else '' (the list shows the method and URL). */
-  name: string
-  method: string
-  url: string
-  headers: HttpHeader[]
-  /** '' when none. */
-  body: string
-  captures: HttpCapture[]
-  /** `# @prompt name description`: variables filled in on the request's page, each once. */
-  prompts: HttpPrompt[]
-}
-
-/** A variable the request's page asks for (REST Client's `# @prompt`); its value is kept by session folder, for every environment. */
-export type HttpPrompt = { name: string; description: string }
-
-/** What the last Send got back. */
-export type HttpResult = {
-  /** The request it answers. */
-  id: string
-  status: number
-  ms: number
-  /** Bytes of the body, as UTF-8. */
-  size: number
-  headers: HttpHeader[]
-  /** The body, laid out when it is JSON, cut at CODE_MAX_CHARS. */
-  body: string
-  isJson: boolean
-  isTruncated: boolean
-  /** The variables `@capture` set from it, and the ones whose path it did not have. */
-  captured: string[]
-  missed: string[]
-}
-
-/** The HTTP sub tab's own tabs: the requests and sending them, or the environments, their variables and the secrets. */
-export type HttpPage = 'api' | 'env'
-
-/** A multipart field: text, or a file (`value` its path, relative to the .http file's folder, or absolute). */
-export type HttpPart = { name: string; value: string; isFile: boolean }
-
-/**
- * A request being edited on the panel, written to `.soap/http` on Save: a request's block, or a new request for `file`.
- * `text` is the block's text, edited in vim (Notepad on Windows when there is no vim) and read back as it is saved there.
- */
-export type HttpDraft = ({ kind: 'request'; id: string } | { kind: 'new' }) & {
-  /** The file's name, without its folder. */
-  file: string
-  /** The folder it goes in, '' for none; Save moves the file when it changed. */
-  folder: string
-  text: string
-  /** + New folder was picked: a field for the folder's name shows. */
-  isNewFolder: boolean
-}
-
-/** The Tools tab's HTTP sub tab: the requests in `.soap/http/*.http` and its folders (one level), the environment picked, and the last response. */
-export type HttpView = {
-  /** False before the first listing finishes. */
-  isLoaded: boolean
-  /** The HTTP sub tab's tab shown. */
-  page: HttpPage
-  /** Every request of every file, by file name then place. */
-  requests: HttpRequest[]
-  /** Why listing or reading the files failed, '' when none (a missing folder is the hint, not an error). */
-  error: string
-  /** The environments of `http-client.env.json` (`$shared` is not one), as written; [] without the file. */
-  envs: string[]
-  /** The one picked (kept in the mod's store by session folder); '' when there are none. */
-  env: string
-  /** The picked environment's variables, `$shared` beneath them. */
-  vars: Record<string, string>
-  /** The picked environment's own variables (the ones Environment edits), as written. */
-  ownVars: Record<string, string>
-  /** What is wrong with `http-client.env.json`, '' when it is fine or missing. */
-  envError: string
-  /** Variables with a value saved in the Keychain or DPAPI for this session folder and environment (the values are never here). */
-  secrets: string[]
-  /** The `@prompt` values filled in for this session folder, by name (kept in the mod's store, shared by every environment). */
-  prompted: Record<string, string>
-  /** The request opened (its id), '' for the list. */
-  open: string
-  /** The last response of the opened request, null before one came. */
-  result: HttpResult | null
-  /** Why the last Send failed (can't connect, timed out, a variable with no value), '' when none. */
-  sendError: string
-  /** The secret whose paste field is open to change it, '' when none (a missing one always shows its field). */
-  editing: string
-  /** Why saving, reading or deleting a secret failed, '' when none. */
-  secretError: string
-  /** The response's headers are unfolded. */
-  showHeaders: boolean
-  /** The folders the list shows folded. */
-  foldedFolders: string[]
-  /** The list's search, as typed: the requests whose name, method, URL or file hold every word; folders unfold while it is set. */
-  query: string
-  /** The request being edited, null when none. */
-  draft: HttpDraft | null
-  /** Why saving the draft failed (no request in it, a bad file name, the file changed), '' when none. */
-  draftError: string
-  /** The variable being added (`from` '') or changed (`from` its name now) in Environment, as typed; null when none. */
-  varDraft: { from: string; name: string; value: string } | null
-  /** Environment's field for a new environment's name is open. */
-  isAddingEnv: boolean
-  /** The new environment's name as typed, for Add. */
-  newEnvName: string
-  /** Environment shows the picked environment's variables (its second level) instead of the list of environments. */
-  isEnvOpen: boolean
-  /** Why adding, changing or deleting an environment or a variable failed, '' when none. */
-  envFormError: string
-}
-
 declare module 'claude-code' {
   interface PluginState {
     'soap-mods': {
@@ -798,8 +670,6 @@ declare module 'claude-code' {
       wikiFolders: Record<string, boolean>
       db: DbView
       /** Shaped, like wiki. */
-      http: Shaped<HttpView>
-      /** Shaped, like wiki. */
       ci: Shaped<CiView>
       /** Shaped, like wiki. */
       mr: Shaped<MrView>
@@ -810,7 +680,7 @@ declare module 'claude-code' {
       diffPages: Record<string, DiffPage>
       /** The session's folder as it started, '' until read (homeOf). */
       home: string
-      /** The terminal's open drop-down menu (the worktree, the Wiki model, HTTP's Env and Folder), by its key; '' when none. */
+      /** The terminal's open drop-down menu (the worktree, the Wiki model), by its key; '' when none. */
       openMenu: string
     }
   }

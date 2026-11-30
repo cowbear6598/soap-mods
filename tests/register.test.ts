@@ -1293,7 +1293,6 @@ test('the Services tab lists the running services and stops one by killing its t
   await openTool(ui, 'services')
   // Services 是 Tools 的子分頁：子分頁列是 Tools 的，沒有 Git 的。
   expect(await ui.find({ key: 'sub:db' })).toBeDefined()
-  expect(await ui.find({ key: 'sub:http' })).toBeDefined()
   expect(await ui.find({ key: 'sub:diff' })).toBeUndefined()
   expect(await ui.find({ type: 'Text', text: 'Running' })).toBeDefined()
   // 一行：工具 · 專案名 · port。

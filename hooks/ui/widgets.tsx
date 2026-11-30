@@ -371,11 +371,11 @@ export function makeWidgets(
 
   // 下拉選單（Wiki 的模型）；手機版沒有 Select，是 null。終端機的 Select 只吃鍵盤（滑鼠點選項沒反應、展開還會變寬、點了收不回去），
   // 自己畫一個：ACTIVE_BG 底的「Opus ▾」點了開合（開著哪個記在 menu.open），底下隔一條線列出選項，選的在箭頭那欄打勾；
-  // 點了就選、收起來（press 收的），焦點圈回到「Opus ▾」。每一列都補到同一個寬度，開合時不會變寬。沒給 label 不畫標題（旁邊自己畫，例如 HTTP 的表單）。
+  // 點了就選、收起來（press 收的），焦點圈回到「Opus ▾」。每一列都補到同一個寬度，開合時不會變寬。
   const select = (
     key: string,
     props: {
-      label?: string
+      label: string
       value: string
       options: { value: string; label: string }[]
       onSelect: (value: string) => unknown
@@ -383,7 +383,7 @@ export function makeWidgets(
   ) => {
     if (!('Select' in ui)) return null
     if (!isTerminal) {
-      return <ui.Select key={key} {...(props.label === undefined ? {} : { label: props.label })} value={props.value} options={props.options} onSelect={value => void props.onSelect(value)} />
+      return <ui.Select key={key} label={props.label} value={props.value} options={props.options} onSelect={value => void props.onSelect(value)} />
     }
     const width = Math.max(...props.options.map(o => o.label.length))
     // 每一列「 名稱 ✓ 」：名稱前後各一格、箭頭或勾一格、再一格。
@@ -393,7 +393,7 @@ export function makeWidgets(
 
     return (
       <Box key={`${key}:row`} gap={1} alignItems="flex-start">
-        {props.label !== undefined && <Text>{`${props.label}:`}</Text>}
+        <Text>{`${props.label}:`}</Text>
         <Box key={`${key}:bg`} flexDirection="column" backgroundColor={ACTIVE_BG}>
           <Button key={key} label={toggleLabel(fit(current, width), isOpen)} plain onPress={press(() => menu.toggle(key, !isOpen))} />
           {isOpen && [

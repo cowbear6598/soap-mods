@@ -2,7 +2,7 @@
 
 import type { test } from 'claude-code/testing'
 
-import type { ScanProc, ScanResult } from '../types'
+import type { ScanProc, ScanResult, ToolsSubTab } from '../types'
 
 type TestBody = Extract<Parameters<typeof test>[1], (...args: never[]) => unknown>
 export type TestEngine = Parameters<TestBody>[0]
@@ -30,8 +30,8 @@ export async function mountPane($: TestEngine, surface: 'terminal' | 'desktop' =
 
 export type Pane = Awaited<ReturnType<typeof mountPane>>
 
-// 打開 Tools 分頁的一個子分頁（Services、DB、HTTP）。
-export async function openTool(ui: Pane, sub: 'services' | 'db' | 'http') {
+// 打開 Tools 分頁的一個子分頁（Services、DB）。
+export async function openTool(ui: Pane, sub: ToolsSubTab) {
   await ui.press({ key: 'tab:tools' })
   await ui.press({ key: `sub:${sub}` })
 }

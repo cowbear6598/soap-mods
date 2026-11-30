@@ -1,11 +1,11 @@
 // 進入點：狀態（atom）、把 $ 和 atom 包成各分頁的 io（baseIo、gitIo…）、按鈕接到哪個動作，和引擎事件的接線。
 // 引擎只讓這個檔案碰 $ 和 atom（傳 $ 給 import 進來的函式、用別的檔案的 atom 都會被擋），
-// 所以各分頁的動作在自己的檔案裡（git/、files/、spec/、wiki/、db/、http/、services/、merge/ 的 *actions.ts），只拿 io（io.ts）。
+// 所以各分頁的動作在自己的檔案裡（git/、files/、spec/、wiki/、db/、services/、merge/ 的 *actions.ts），只拿 io（io.ts）。
 
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, PaneOpenArgs, Register, RenderSurface } from 'claude-code'
 
-import type { CiView, DbView, DocsSubTab, FilesView, GitBranch, GitView, HttpView, LogView, MrView, ServicesView, SubTabs, SpecView, TabId, ToolsSubTab, WikiView } from '../types'
+import type { CiView, DbView, DocsSubTab, FilesView, GitBranch, GitView, LogView, MrView, ServicesView, SubTabs, SpecView, TabId, ToolsSubTab, WikiView } from '../types'
 import { CI_REFRESH_MS, DEFAULT_SUB_TABS, FOCUS_WATCH_MS, GIT_REFRESH_MS, PANEL_TITLE, SERVICES_SCAN_MS, USAGE_TICK_MS, hasSubTabs } from './config'
 import {
   type CiIo,
@@ -49,7 +49,6 @@ import {
   EMPTY_DB,
   EMPTY_FILE_VIEW,
   EMPTY_FILES,
-  EMPTY_HTTP,
   EMPTY_LOG,
   EMPTY_MR,
   EMPTY_SERVICES,
@@ -82,45 +81,6 @@ import { abortOp, continueOp } from './git/op-actions'
 import { branchRef } from './git/parse'
 import type { GitIo } from './git/run'
 import { readWorktreeMenu, refresh, refreshRepoList, refreshTab, selectRepo, selectWorktree } from './git/status'
-import {
-  type HttpIo,
-  addHttpEnv,
-  cancelHttpVar,
-  capturedFor,
-  closeHttpEnv,
-  closeHttpRequest,
-  deleteHttpEnv,
-  deleteHttpRequest,
-  deleteHttpSecretValue,
-  deleteHttpVar,
-  editHttpInVim,
-  editHttpRequest,
-  editHttpSecret,
-  editHttpVar,
-  foldHttpFolder,
-  httpBusyNow,
-  httpVimNow,
-  newHttpRequest,
-  newHttpVar,
-  openAddHttpEnv,
-  openHttpEnv,
-  openHttpDir,
-  openHttpRequest,
-  openHttpResponse,
-  pickHttpEnv,
-  pickHttpFolder,
-  reloadHttp,
-  runHttpRequest,
-  saveHttpDraft,
-  saveHttpSecretValue,
-  saveHttpVar,
-  selectHttpPage,
-  sendHttp,
-  typeHttpDraft,
-  typeHttpEnvName,
-  typeHttpPrompt,
-  typeHttpVar,
-} from './http/actions'
 import type { Io } from './io'
 import { applyMerge, askClaude, editChunks, jumpConflict, mergeBusy, openMerge, openMergeFile, resetMerge, takeSide } from './merge/actions'
 import {
@@ -206,8 +166,6 @@ const wikiFolders = atom({ plugin: 'soap-mods', key: 'wikiFolders' } as const, {
 const log = atom({ plugin: 'soap-mods', key: 'log' } as const, EMPTY_LOG)
 // DB 分頁：存著的連線（不含密碼）、打開的那個的資料表、查詢和結果。
 const db = atom({ plugin: 'soap-mods', key: 'db' } as const, EMPTY_DB)
-// HTTP 子分頁：.soap/http 的請求、清單的搜尋字、選的環境、點開的請求和它的回應。shape 同 wiki。
-const http = atom({ plugin: 'soap-mods', key: 'http' } as const, EMPTY_HTTP, { shape: 'http-15' })
 // CI 分頁（GitLab）：分支清單、點開的分支的 pipeline、點開的 pipeline 的 job、點開的 job 的 log。shape 同 wiki。
 const ci = atom({ plugin: 'soap-mods', key: 'ci' } as const, EMPTY_CI, { shape: 'ci-6' })
 // MR 分頁（GitLab）：開著的 MR、點開的那個的狀態和建議。shape 同 wiki。
@@ -216,10 +174,10 @@ const mr = atom({ plugin: 'soap-mods', key: 'mr' } as const, EMPTY_MR, { shape: 
 const cover = atom({ plugin: 'soap-mods', key: 'cover' } as const, NO_COVER, { shape: 'cover-3' })
 // 長的差異看到第幾頁，照地方（diffpage、wikidiff）記；換一份差異（id 不同）就從頭。
 const diffPages = atom({ plugin: 'soap-mods', key: 'diffPages' } as const, {})
-// 終端機開著的下拉選單（worktree、Wiki 的模型、HTTP 的 Env 和 Folder）的 key，一次一個；按了它以外的按鈕就收起來（見 renderPanel 的 press）。
+// 終端機開著的下拉選單（worktree、Wiki 的模型）的 key，一次一個；按了它以外的按鈕就收起來（見 renderPanel 的 press）。
 const openMenu = atom({ plugin: 'soap-mods', key: 'openMenu' } as const, '')
 // session 的資料夾：開始時記下來，之後每個分頁、每個沒給 cwd 的程序都用它。$.session.root() 會跟著 worktree、/cd 換地方
-// （Claude 自己 EnterWorktree、worktree 裡的 subagent），面板不跟著跑：.soap/http、wiki、Git 都留在原本的資料夾。
+// （Claude 自己 EnterWorktree、worktree 裡的 subagent），面板不跟著跑：wiki、Git 都留在原本的資料夾。
 // atom 撐過熱重載，模組變數撐過 /clear（狀態回到初始值，卻不發 session.start）。
 const home = atom({ plugin: 'soap-mods', key: 'home' } as const, '')
 let homeDir = ''
@@ -286,10 +244,6 @@ async function setWiki($: EngineInterface, change: Partial<WikiView>) {
 
 async function setDb($: EngineInterface, change: Partial<DbView>) {
   await update($, db, v => patch(v, change))
-}
-
-async function setHttp($: EngineInterface, change: Partial<HttpView>) {
-  await update($, http, h => patch(h, change))
 }
 
 async function setCi($: EngineInterface, change: Partial<CiView>) {
@@ -473,17 +427,6 @@ function dbIo($: EngineInterface): DbIo {
   return { ...baseIo($), getDb: () => read($, db), setDb: change => setDb($, change) }
 }
 
-// ───── Tools 的 HTTP 子分頁 ─────
-
-function httpIo($: EngineInterface): HttpIo {
-  return { ...baseIo($), getHttp: () => read($, http), setHttp: change => setHttp($, change), fetch: (url, init) => $.http.fetch(url, init) }
-}
-
-// 回合結束：Claude 可能寫了、改了 .http 檔或環境檔。HTTP 子分頁開著就重讀。
-async function reloadHttpWhenShown($: EngineInterface) {
-  if (await isSubShown($, 'tools', 'http')) await reloadHttp(httpIo($))
-}
-
 // ───── Git 的 CI 子分頁（GitLab） ─────
 
 function ciIo($: EngineInterface): CiIo {
@@ -554,11 +497,10 @@ async function selectTab($: EngineInterface, id: TabId) {
   loadTab($, id, subs)
 }
 
-// 讀 Tools 的一個子分頁要的資料。Services 的掃描要一秒左右，不等它：先畫「掃描中」或舊清單；DB、HTTP 等讀完。
+// 讀 Tools 的一個子分頁要的資料。Services 的掃描要一秒左右，不等它：先畫「掃描中」或舊清單；DB 等讀完。
 function loadTool($: EngineInterface, id: ToolsSubTab): Promise<void> {
   if (id === 'services') void refreshServices(servicesIo($)).catch(() => undefined)
   if (id === 'db') return loadDbConnections(dbIo($))
-  if (id === 'http') return reloadHttp(httpIo($))
 
   return Promise.resolve()
 }
@@ -679,40 +621,6 @@ function actionsFor($: EngineInterface, surface: RenderSurface): Actions {
     setDbQuery: text => setDb($, { query: text, queryError: '' }),
     runDbQuery: text => runDbQuery(dbIo($), text),
     openDbResult: () => openDbResult(dbIo($)),
-    openHttpRequest: id => openHttpRequest(httpIo($), id),
-    runHttpRequest: id => runHttpRequest(httpIo($), id),
-    closeHttpRequest: () => closeHttpRequest(httpIo($)),
-    sendHttp: () => sendHttp(httpIo($)),
-    saveHttpSecret: (name, text) => saveHttpSecretValue(httpIo($), name, text),
-    deleteHttpSecret: name => deleteHttpSecretValue(httpIo($), name),
-    editHttpSecret: name => editHttpSecret(httpIo($), name),
-    typeHttpPrompt: (name, value) => typeHttpPrompt(httpIo($), name, value),
-    toggleHttpHeaders: isOpen => setHttp($, { showHeaders: isOpen }),
-    openHttpResponse: () => openHttpResponse(httpIo($)),
-    selectHttpPage: page => selectHttpPage(httpIo($), page),
-    newHttpRequest: () => newHttpRequest(httpIo($)),
-    editHttpRequest: () => editHttpRequest(httpIo($)),
-    typeHttpDraft: change => typeHttpDraft(httpIo($), change),
-    pickHttpFolder: folder => pickHttpFolder(httpIo($), folder),
-    foldHttpFolder: (folder, isFolded) => foldHttpFolder(httpIo($), folder, isFolded),
-    searchHttp: text => setHttp($, { query: text }),
-    openHttpDir: () => openHttpDir(httpIo($)),
-    editHttpInVim: () => editHttpInVim(httpIo($)),
-    saveHttpDraft: () => saveHttpDraft(httpIo($)),
-    deleteHttpRequest: () => deleteHttpRequest(httpIo($)),
-    addHttpEnv: name => addHttpEnv(httpIo($), name),
-    typeHttpEnvName: name => typeHttpEnvName(httpIo($), name),
-    deleteHttpEnv: env => deleteHttpEnv(httpIo($), env),
-    openHttpEnv: env => openHttpEnv(httpIo($), env),
-    pickHttpEnv: env => pickHttpEnv(httpIo($), env),
-    closeHttpEnv: () => closeHttpEnv(httpIo($)),
-    openAddHttpEnv: isOpen => openAddHttpEnv(httpIo($), isOpen),
-    newHttpVar: () => newHttpVar(httpIo($)),
-    editHttpVar: name => editHttpVar(httpIo($), name),
-    typeHttpVar: change => typeHttpVar(httpIo($), change),
-    saveHttpVar: change => saveHttpVar(httpIo($), change),
-    cancelHttpVar: () => cancelHttpVar(httpIo($)),
-    deleteHttpVar: name => deleteHttpVar(httpIo($), name),
     searchCi: text => searchCi(ciIo($), text),
     showCiPage: async page => {
       await showCiPage(ciIo($), page)
@@ -807,12 +715,11 @@ export const register: Register = on => {
     void refreshWhenShown($).catch(() => undefined)
     void reloadFilesWhenShown($).catch(() => undefined)
     void reloadDocsWhenShown($).catch(() => undefined)
-    void reloadHttpWhenShown($).catch(() => undefined)
 
     return next(e)
   })
 
-  // Bash 碰到面板存的機密（GitLab token、DB 密碼、HTTP 的機密）就擋下（secret-guard.ts）。
+  // Bash 碰到面板存的機密（GitLab token、DB 密碼）就擋下（secret-guard.ts）。
   // 工具的輸入照字串讀：引擎沒在 .claude-plugin/types 放 claude-code-tools 時它的型別是 unknown。
   on('tool.call', { tool: 'Bash' }, ($, e, next) => {
     const reason = secretCommandReason(asText(e.command))
@@ -823,7 +730,7 @@ export const register: Register = on => {
   on('tool.call', { tool: 'Edit' }, async ($, e, next) => checkWrite(baseIo($), asText(e.file_path), await next(e))).catch(($, e, next) => next(e))
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const [tabs, v, isRemoteOpen, bf, bq, fp, sv, fileList, specs, wikiView, wf, dbView, httpView, ciView, mrView, lg, lq, shown, sentWiki, pages, menu, usage, now, session] = await Promise.all([
+    const [tabs, v, isRemoteOpen, bf, bq, fp, sv, fileList, specs, wikiView, wf, dbView, ciView, mrView, lg, lq, shown, sentWiki, pages, menu, usage, now, session] = await Promise.all([
       readTabs($),
       read($, view),
       read($, showRemote),
@@ -836,7 +743,6 @@ export const register: Register = on => {
       read($, wiki),
       read($, wikiFolders),
       read($, db),
-      read($, http),
       read($, ci),
       read($, mr),
       read($, log),
@@ -887,10 +793,6 @@ export const register: Register = on => {
         isDistilling: distilling(),
         db: dbView,
         dbBusy: dbBusyNow(),
-        http: httpView,
-        httpBusy: httpBusyNow(),
-        httpVim: httpVimNow(),
-        httpCaptured: capturedFor(httpView.env),
         ci: ciView,
         ciSaving: ciSavingNow(),
         ciActing: ciActingNow(),
