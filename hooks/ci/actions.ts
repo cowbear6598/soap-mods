@@ -7,7 +7,7 @@ import type { Timer } from 'claude-code'
 import type { CiBranch, CiJob, CiJobAction, CiPipeline, CiView } from '../../types'
 import { CI_PAGE, CI_SEARCH_DEBOUNCE_MS } from '../config'
 import { errorText } from '../errors'
-import { type GitLabIo, TokenRefused, api, isDue, openGitLabUrl, repoProject } from '../gitlab'
+import { type GitLabIo, TokenRefused, api, isDue, openGitLabLink, repoProject } from '../gitlab'
 import { lastRead, latestOnly } from '../latest'
 import { filterWords, hasQuery, searchWords } from '../search'
 import { busyFlag, isConfirmed, pressFlag } from '../shell'
@@ -50,7 +50,7 @@ const NO_CI_PIPELINE = { open: null, jobs: null, jobsError: '', ...NO_CI_JOB } s
 // 關掉點開的分支（和底下的），回分支清單。
 const NO_CI_REF = { ref: null, pipelines: null, pipelinePage: 0, hasNext: false, pipelinesError: '', ...NO_CI_PIPELINE } satisfies Partial<CiView>
 
-// 正在檢查、存 token：模組變數不放 atom（同 DB 的 dbBusy），熱重載後不會一直停在「Checking…」。
+// 正在檢查、存 token：模組變數不放 atom，熱重載後不會一直停在「Checking…」。
 const tokenBusy = busyFlag(false)
 export const ciSavingNow = tokenBusy.get
 
@@ -331,11 +331,8 @@ async function act(io: CiIo, armed: string, run: (p: GitLabProject, open: CiPipe
 }
 
 export async function openCiLink(io: CiIo, url: string) {
-  try {
-    await openGitLabUrl(io, url)
-  } catch (err) {
-    await io.setCi({ actionError: `Couldn't open the link: ${errorText(err)}` })
-  }
+  const actionError = await openGitLabLink(io, url)
+  if (actionError !== '') await io.setCi({ actionError })
 }
 
 // 重跑點開的 pipeline 裡失敗、取消的 job。

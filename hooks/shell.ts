@@ -132,7 +132,7 @@ export function pressFlag() {
 }
 
 // 要按兩次的按鈕（打勾、Confirm）：整個面板一次只有一個待確認的 key（'' 是沒有），key 要指到那一個東西
-// （svc:stop:<pid>、db:delete:<id>），換了東西才不會一按就做。DELETE_ARM_MS 後收回；按了別的要按兩次的按鈕就換過去。
+// （svc:stop:<pid>），換了東西才不會一按就做。DELETE_ARM_MS 後收回；按了別的要按兩次的按鈕就換過去。
 // 放模組變數不放 atom：atom 熱重載後還在、收回的計時器卻沒了，會一直停在 Confirm；模組變數跟著重載歸零。
 const armed = busyFlag('')
 let armTimer: Timer | undefined

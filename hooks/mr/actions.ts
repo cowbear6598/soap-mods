@@ -5,7 +5,7 @@ import { type GitLabProject, isActive, parseUser, userUrl } from '../ci/parse'
 import { savedToken } from '../ci/token'
 import { EMPTY_MR } from '../defaults'
 import { errorText } from '../errors'
-import { type GitLabIo, TokenRefused, api, isDue, openGitLabUrl, repoProject } from '../gitlab'
+import { type GitLabIo, TokenRefused, api, isDue, openGitLabLink, repoProject } from '../gitlab'
 import { latestOnly } from '../latest'
 import { busyFlag, isConfirmed, pressFlag } from '../shell'
 import {
@@ -244,9 +244,6 @@ export async function applySuggestion(io: MrIo, s: MrSuggestion) {
 }
 
 export async function openMrLink(io: MrIo, url: string) {
-  try {
-    await openGitLabUrl(io, url)
-  } catch (err) {
-    await io.setMr({ actionError: `Couldn't open the link: ${errorText(err)}` })
-  }
+  const actionError = await openGitLabLink(io, url)
+  if (actionError !== '') await io.setMr({ actionError })
 }

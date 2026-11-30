@@ -83,7 +83,7 @@ export function checkPressed(io: FocusIo, tree: RenderChildren, now: number, t: 
   io.after(0, () => void io.ringOn(anchor))
 }
 
-// 按的那顆跟著那列要被刪掉了（diff 分頁的檔案、分支、Spec、Wiki、DB 連線、Files 選單）：刪之前先把焦點圈移到下一列同一種按鈕（沒有就上一列、再沒有就分頁圖示）。
+// 按的那顆跟著那列要被刪掉了（diff 分頁的檔案、分支、Spec、Wiki、Files 選單）：刪之前先把焦點圈移到下一列同一種按鈕（沒有就上一列、再沒有就分頁圖示）。
 // rowKey：用那列的這顆找鄰居（Files 是在選單裡按 Delete，鄰居是下一列的 ⋯）；沒給就用按的那顆。
 // 等它不見才移就晚了：桌面版的焦點已經掉出 Soap Panel，下一次點只會拿回焦點、按不到東西。
 export async function leaveRow(io: FocusIo, rowKey?: string) {

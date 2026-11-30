@@ -1,6 +1,6 @@
 // Git 分頁的狀態：找 repo 和它的 worktree、讀狀態、分支和其他 repo 的摘要，換 repo、換 worktree。
 
-import type { GitFile, GitView, RepoSummary, TabId } from '../../types'
+import type { GitFile, GitView, RepoSummary } from '../../types'
 import { WORKTREE_MENU } from '../config'
 import { NO_COVER, coverData, showCover } from '../cover'
 import { EMPTY, EMPTY_LOG, NO_MESSAGES } from '../defaults'
@@ -109,15 +109,6 @@ let isOpeningMenu = false
 
 export function refresh(io: GitIo): Promise<void> {
   return gitReads.run(() => readGit(io))
-}
-
-// 畫得到 git 的分頁要讀的：Git 讀完整的狀態；Tools 的 Services 子分頁只照 repo 分組，只重找 repo，不讀狀態、分支、其他 repo 的摘要。
-// sub 是 Tab 看著的子分頁。新分頁預設不讀 git。
-export function refreshTab(io: GitIo, t: TabId, sub?: string): Promise<void> | undefined {
-  if (t === 'git') return refresh(io)
-  if (t === 'tools' && sub === 'services') return refreshRepoList(io)
-
-  return undefined
 }
 
 // 只重找 repo：Services 分頁照 repo 分組，Git 的 CI 子分頁只要知道選中的 repo。

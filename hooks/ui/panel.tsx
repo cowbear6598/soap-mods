@@ -17,7 +17,7 @@ import { filesTab } from './tabs/files'
 import { logTab } from './tabs/log'
 import { mrTab } from './tabs/mr'
 import { docsTab } from './tabs/docs'
-import { toolsTab } from './tabs/tools'
+import { servicesTab } from './tabs/services'
 import { usageBar } from './usage'
 import { type Widgets, floatFieldWidth, makeWidgets } from './widgets'
 
@@ -41,7 +41,7 @@ const gitTab: TabBody = ctx => {
 const TAB_BODIES: Record<TabId, TabBody> = {
   git: gitTab,
   files: filesTab,
-  tools: toolsTab,
+  services: servicesTab,
   docs: docsTab,
 }
 

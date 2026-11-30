@@ -1,15 +1,13 @@
-export type TabId = 'git' | 'files' | 'tools' | 'docs'
-/** Top tabs an older load may have kept in `$.state`: services and db (before the Tools tab) read as that Tools sub tab, spec (the Docs tab's old id) as docs. */
-export type OldTabId = 'services' | 'db' | 'spec'
+export type TabId = 'git' | 'files' | 'services' | 'docs'
+/** Top tabs an older load may have kept in `$.state`: tools (the tab Services was a sub tab of) and db (removed) read as services, spec (the Docs tab's old id) as docs. */
+export type OldTabId = 'tools' | 'db' | 'spec'
 export type GitSubTab = 'diff' | 'branch' | 'log' | 'ci' | 'mr' | 'conflict'
 /** The Docs tab's sub tabs: the plans under `.soap/tasks`, and the wiki pages under `.soap/wiki`. */
 export type DocsSubTab = 'spec' | 'wiki'
-/** The Tools tab's sub tabs: the local services and SQL Server. */
-export type ToolsSubTab = 'services' | 'db'
 /** The tabs that have sub tabs, and the sub tab each one shows. */
-export type SubTabs = { git: GitSubTab; docs: DocsSubTab; tools: ToolsSubTab }
-/** Sub tabs an older load may have kept under the Docs tab's old id: read as docs. */
-export type OldSubTabs = { spec?: DocsSubTab }
+export type SubTabs = { git: GitSubTab; docs: DocsSubTab }
+/** Sub tabs an older load may have kept: Docs' under its old id (read as docs), and the Tools tab's (dropped). */
+export type OldSubTabs = { spec?: DocsSubTab; tools?: string }
 /** The branch tab's Fetch / Pull buttons. */
 export type GitSync = 'fetch' | 'pull'
 
@@ -409,56 +407,6 @@ export type WikiSent = {
   pages: string[]
 }
 
-/** A saved SQL Server connection, as the DB tab lists it; the password is not here (Keychain or DPAPI). */
-export type DbConnection = {
-  id: string
-  /** As the connection string gave it: `tcp:host,1433`, `host\instance`. */
-  server: string
-  /** '' for the login's default database. */
-  database: string
-  /** '' with Windows integrated security. */
-  user: string
-  isIntegrated: boolean
-  /** TrustServerCertificate=True: sqlcmd -C. */
-  trustCert: boolean
-}
-
-/** A table or view of the open connection. */
-export type DbTable = { schema: string; name: string; isView: boolean }
-
-export type DbColumn = { name: string; type: string; isNullable: boolean }
-
-/** What a SELECT returned: only the first DB_ROW_LIMIT rows are kept. */
-export type DbResult = {
-  columns: string[]
-  rows: string[][]
-  /** Rows sqlcmd printed, kept or not. */
-  total: number
-  /** sqlcmd's output hit the size cap: there may be more rows than total. */
-  isTruncated: boolean
-}
-
-export type DbView = {
-  /** False before the saved connections are read. */
-  isLoaded: boolean
-  connections: DbConnection[]
-  /** Id of the connection opened, '' for the list. */
-  open: string
-  /** The open connection's tables and views, null while they are read. */
-  tables: DbTable[] | null
-  /** The table expanded to its columns, as `schema.name`; '' when none. */
-  table: string
-  columns: DbColumn[]
-  /** Text in the query field. */
-  query: string
-  /** The last query's rows, null before one ran. */
-  result: DbResult | null
-  /** Why reading, adding or deleting connections or tables failed, '' when none. */
-  error: string
-  /** Why the last query was refused or failed, '' when none. */
-  queryError: string
-}
-
 /** A GitLab pipeline or job status, as the API gives it: `running`, `success`, `failed`, `manual`, `skipped`… */
 export type CiStatus = string
 
@@ -643,7 +591,7 @@ export type MrView = {
 declare module 'claude-code' {
   interface PluginState {
     'soap-mods': {
-      /** An older load may have kept a tab that is now a Tools sub tab (OldTabId); read through normalizeTabs. */
+      /** An older load may have kept a tab that is gone or renamed (OldTabId); read through normalizeTabs. */
       tab: TabId | OldTabId
       /** The sub tab each tab with sub tabs shows; an older load's lacks the ones added since or keeps Docs' under spec (normalizeTabs fills them). */
       subTabs: Partial<SubTabs> & OldSubTabs
@@ -668,7 +616,6 @@ declare module 'claude-code' {
       wikiSent: WikiSent
       /** Wiki tab folders opened or closed by hand, keyed by the folder's path (`db/`); the rest are open. */
       wikiFolders: Record<string, boolean>
-      db: DbView
       /** Shaped, like wiki. */
       ci: Shaped<CiView>
       /** Shaped, like wiki. */

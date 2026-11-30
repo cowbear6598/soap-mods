@@ -144,7 +144,7 @@ export function makeWidgets(
       flashButton(key, 'restart', 'Refresh', { isDone: state.isDone, done: 'Updated' }, action)
     )
 
-  // 整行都能點的列表項目；indent 是名稱前面空幾格（預設 2；不縮排的列：標題、Files、log、DB、wiki 頁面給 0）。
+  // 整行都能點的列表項目；indent 是名稱前面空幾格（預設 2；不縮排的列：標題、Files、log、wiki 頁面給 0）。
   // 桌面版：內容照常排，上面疊一顆透明按鈕。按鈕本身是 fit-content，靠一長串不換行空白撐開；
   // 包它的那層比整行寬很多、超出的部分被裁掉，按鈕就不會被壓到整行寬而在最右邊畫出「…」，
   // 看得到的 hover 亮底剛好是整行。
@@ -319,7 +319,7 @@ export function makeWidgets(
     })
   }
 
-  // 一個輸入框（搜尋、DB 分頁的連線字串和查詢）；手機版沒有 Input，是 null。onInput 沒給就只在 Enter 時拿到字。
+  // 一個輸入框（搜尋、CI 的 token）；手機版沒有 Input，是 null。onInput 沒給就只在 Enter 時拿到字。
   // 終端機的框只有淡色的 placeholder 一行字，看不出能打字：墊一塊至少 FIELD_MIN_WIDTH 寬的 ACTIVE_BG 底色。
   // 框本身只有字那麼寬，點底色的其他地方點不到它：底下先墊一顆一樣大的透明按鈕（rowOverlay），按了把焦點移到框上。
   // 按鈕要先畫、框後畫：終端機後畫的蓋在上面，反過來按鈕的空白會蓋掉框裡的字。
@@ -331,8 +331,6 @@ export function makeWidgets(
       value: string
       submitLabel: string
       isFixed?: boolean
-      // 2 以上是多行的框（Enter 還是送出，換行照提示框的按法）。
-      rows?: number
       onInput?: (text: string) => unknown
       onSubmit: (text: string) => unknown
     },
@@ -346,7 +344,6 @@ export function makeWidgets(
         placeholder={props.placeholder}
         value={props.value}
         submitLabel={props.submitLabel}
-        {...(props.rows === undefined ? {} : { rows: props.rows })}
         onInput={onInput && (text => void onInput(text))}
         onSubmit={text => void props.onSubmit(text)}
       />

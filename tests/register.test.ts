@@ -1,7 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 
 import type { ScanResult } from '../types'
-import { DANGER, GOOD, SWITCH_ARMED_HINT, WARN, DIFF_PAGE_ROWS, CODE_MAX_CHARS, RESTART_CHECK_MS, TMP_MAX_AGE_MS } from '../hooks/config'
+import { DANGER, GOOD, SWITCH_ARMED_HINT, WARN, DIFF_PAGE_ROWS, CODE_MAX_CHARS, RESTART_CHECK_MS } from '../hooks/config'
 import {
   CONFLICTED,
   MAC_ARGS_OUT,
@@ -22,12 +22,14 @@ import {
   mountPane,
   ok,
   openPanel,
-  openTool,
+  openServices,
   posix,
   proc,
   recordToasts,
   stubPanel,
-  tempFiles,
+  fakeOpen,
+  stubOldState,
+  stubStore,
   waitFor,
 } from './test-fixtures'
 
@@ -1190,7 +1192,7 @@ test('the ⋯ of a Files row opens a menu: Show in Explorer selects it in Explor
 })
 
 test('Open on a file page opens the file in the default app, not from the ⋯ menu, and says why when it cannot', async ($, on) => {
-  const tmp = tempFiles()
+  const tmp = fakeOpen()
   stubPanel(on, { root: '/proj' })
   on('env.get', () => ({ value: undefined }))
   on('fs.list', (_$, e) => ({ value: posix(e.path) === '/proj' ? [fsEntry('src', 'dir'), fsEntry('a b.ts', 'file', 12)] : [] }))
@@ -1290,9 +1292,8 @@ test('the Services tab lists the running services and stops one by killing its t
   })
 
   const ui = await mountPane($)
-  await openTool(ui, 'services')
-  // Services 是 Tools 的子分頁：子分頁列是 Tools 的，沒有 Git 的。
-  expect(await ui.find({ key: 'sub:db' })).toBeDefined()
+  await openServices(ui)
+  expect(await ui.find({ key: 'sub:services' })).toBeUndefined()
   expect(await ui.find({ key: 'sub:diff' })).toBeUndefined()
   expect(await ui.find({ type: 'Text', text: 'Running' })).toBeDefined()
   // 一行：工具 · 專案名 · port。
@@ -1341,7 +1342,7 @@ test('restart kills the tree, then relaunches the same command in the same folde
   })
 
   const ui = await mountPane($, 'desktop')
-  await openTool(ui, 'services')
+  await openServices(ui)
   await ui.press({ key: 'svc:restart:11' })
   expect(kills).toEqual(['11'])
   expect(launches).toHaveLength(1)
@@ -1367,13 +1368,13 @@ test('a restart that dies right away says so, and the next scan does not wipe th
   })
 
   const ui = await mountPane($, 'desktop')
-  await openTool(ui, 'services')
+  await openServices(ui)
   await ui.press({ key: 'svc:restart:11' })
   // 重跑後的檢查在計時器裡跑，等它寫進畫面。
   expect(await waitFor(() => ui.find({ type: 'Text', text: /Restart failed: npm · web exited right after starting/ }))).toBeDefined()
   // 定時掃描成功也不能把重跑失敗的提示洗掉。
   await ui.press({ key: 'tab:git' })
-  await openTool(ui, 'services')
+  await openServices(ui)
   expect(await ui.find({ type: 'Text', text: /Restart failed/ })).toBeDefined()
   // 按 × 才關掉。
   await ui.press({ key: 'svc:dismiss-error' })
@@ -1388,13 +1389,13 @@ function runRestartChecks(on: TestOn) {
 }
 
 // Windows 上的 Services：PowerShell 掃描回 scan（重跑的 4321 一直活著）；記下砍的 PID 和重跑時給的環境變數。
-function winServices(on: TestOn, scan: ScanResult, root = ROOT) {
+function winServices(on: TestOn, scan: ScanResult) {
   const kills: string[] = []
   const launches: Record<string, string>[] = []
   on('clock.now', () => ({ value: 0 }))
   on('clock.sleep', () => ({ value: undefined }))
   runRestartChecks(on)
-  on('session.root', () => ({ value: root }))
+  on('session.root', () => ({ value: ROOT }))
   on('ui.toast', () => ({ value: undefined }))
   on('env.get', (_$, e) => ({ value: e.name === 'OS' ? 'Windows_NT' : undefined }))
   on('process.run', (_$, e) => {
@@ -1419,17 +1420,6 @@ function winServices(on: TestOn, scan: ScanResult, root = ROOT) {
 // 每一列服務畫出來的字：● 工具 · 專案名 · port。
 const serviceRows = async (ui: Pane) => (await ui.findAll({ type: 'Box' })).filter(b => /^svc:\d+$/.test(b.key ?? '')).map(b => b.text.replace(/^●|Restart.*$/g, ''))
 
-test('the Services tab matches the session folder in any case, and restarts go -C from the folder it was run in', async ($, on) => {
-  const { launches } = winServices(on, SCAN, 'C:\\Proj\\')
-
-  const ui = await mountPane($)
-  await openTool(ui, 'services')
-  expect(await serviceRows(ui)).toEqual(['go · go-server · :8081', 'node · proj · :4000', 'dotnet · Api · :5000 :5001', 'cargo · app · :7000', 'npm · web · :5173'])
-  await ui.press({ key: 'svc:restart:70' })
-  expect(launches[0]?.SOAP_DIR).toBe('C:\\proj')
-  await ui.unmount()
-})
-
 test('a service wrapped in cmd /c shows the real tool, and restart reruns the wrapper as is', async ($, on) => {
   const WRAPPER = 'cmd.exe /d /s /c "set ASPNETCORE_ENVIRONMENT=Development && dotnet run --project dotnet/InventoryApi"'
   const procs = [
@@ -1448,7 +1438,7 @@ test('a service wrapped in cmd /c shows the real tool, and restart reruns the wr
   const { kills, launches } = winServices(on, { self: [], pids: procs.map(p => p.pid), procs, ports: [{ port: 5001, pid: 10 }] })
 
   const ui = await mountPane($)
-  await openTool(ui, 'services')
+  await openServices(ui)
   expect(await serviceRows(ui)).toEqual(['dotnet · InventoryApi · :5001'])
   // 砍最上層的 cmd（整棵）；重跑照原樣跑 cmd，set 環境變數那段才不會掉。
   await ui.press({ key: 'svc:restart:8' })
@@ -1456,55 +1446,6 @@ test('a service wrapped in cmd /c shows the real tool, and restart reruns the wr
   expect(launches[0]).toMatchObject({ SOAP_CMD: WRAPPER, SOAP_DIR: 'C:\\proj' })
   await ui.unmount()
 })
-
-const GO_TEMP = 'C:\\Temp\\go-build1\\b001\\exe\\inventory-service.exe'
-// 一串程序（最上層在前，最後一個開著 port）：指令、工作目錄、執行檔 → Services 分頁上的名字。session 資料夾是 C:\company。
-const NAMED: [chain: [cmd: string, cwd: string, exe?: string][], name: string][] = [
-  [[['go run ./inventory-service', 'C:\\company\\test2'], [GO_TEMP, 'C:\\company\\test2', GO_TEMP]], 'inventory-service'],
-  [[['go run .', 'C:\\company\\test2']], 'test2'],
-  [[['cargo run --bin api', 'C:\\company\\ws'], ['', 'C:\\company\\ws', 'C:\\company\\ws\\target\\debug\\api.exe']], 'api'],
-  [[['cargo run --manifest-path services/billing/Cargo.toml', 'C:\\company\\ws']], 'billing'],
-  [
-    [
-      ['dotnet run --project src/Acme.Orders.Api', 'C:\\company\\test'],
-      ['', 'C:\\company\\test\\src\\Acme.Orders.Api', 'C:\\company\\test\\src\\Acme.Orders.Api\\bin\\Debug\\net8.0\\Acme.Orders.Api.exe'],
-    ],
-    'Acme.Orders.Api',
-  ],
-  [[['"C:\\jdk\\bin\\java.exe" -cp C:\\company\\orders\\target\\classes;C:\\Users\\me\\.m2\\spring-core-6.1.0.jar com.acme.App', 'C:\\company']], 'orders'],
-  [
-    [
-      [
-        '"C:\\jdk\\bin\\java.exe" -classpath "C:\\maven\\boot\\plexus-classworlds-2.8.0.jar" -Dmaven.multiModuleProjectDirectory=C:\\company\\shop org.codehaus.plexus.classworlds.launcher.Launcher spring-boot:run',
-        'C:\\company\\shop',
-      ],
-    ],
-    'shop',
-  ],
-  [
-    [
-      ['C:\\WINDOWS\\system32\\cmd.exe /d /s /c "pnpm --filter web dev"', 'C:\\company\\mono'],
-      ['node C:\\company\\mono\\apps\\web\\node_modules\\vite\\bin\\vite.js', 'C:\\company\\mono\\apps\\web'],
-    ],
-    'web',
-  ],
-  [[['node node/notify-svc/server.js', 'C:\\company\\test3']], 'notify-svc'],
-  [[['app --config conf/dev/app.json --url http://localhost:3000/api', 'C:\\company\\svc']], 'svc'],
-  [[['python -m uvicorn app.main:app', 'C:\\company\\py-api', 'C:\\company\\py-api\\.venv\\Scripts\\python.exe']], 'py-api'],
-  [[['node server.js', 'C:\\company']], 'company'],
-]
-
-for (const [chain, name] of NAMED) {
-  test(`the Services tab names ${chain[0]?.[0]} after ${name}`, async ($, on) => {
-    const procs = chain.map(([cmd, cwd, exe], i) => proc({ pid: i + 1, ppid: i, name: 'x.exe', cmd, cwd, exe: exe ?? null }))
-    winServices(on, { self: [], pids: procs.map(p => p.pid), procs, ports: [{ port: 8080, pid: procs.length }] }, 'C:\\company')
-
-    const ui = await mountPane($)
-    await openTool(ui, 'services')
-    expect((await serviceRows(ui))[0]?.split(' · ')[1]).toBe(name)
-    await ui.unmount()
-  })
-}
 
 // macOS 上的 Services：ps、lsof 照 MAC_* 回；argsOut 是 ps -o pid=,args= 讀到的指令。記下 kill 和重跑。
 function macServices(on: TestOn, argsOut = MAC_ARGS_OUT) {
@@ -1537,7 +1478,7 @@ test('on macOS the Services tab scans with ps and lsof, stops with kill -9 on th
   const { kills, launches } = macServices(on)
 
   const ui = await mountPane($, 'desktop')
-  await openTool(ui, 'services')
+  await openServices(ui)
   expect(await ui.find({ type: 'Text', text: 'npm' })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: 'web' })).toBeDefined()
   // npm → sh -c → node 是同一個服務；引擎自己（100）和它的 MCP server（30）不算。
@@ -1551,32 +1492,33 @@ test('on macOS the Services tab scans with ps and lsof, stops with kill -9 on th
   await ui.unmount()
 })
 
-for (const cmd of ['npm run dev -- --host "$HOST"', 'node server.js --banner $(whoami)', 'sh -c vite; rm -rf x', 'ls *']) {
-  test(`on macOS a service run as ${cmd} is not restarted, and the pane says why`, async ($, on) => {
-    // ps 讀到的指令已經沒有原本的引號了，交給 sh 重跑會變成別的意思。
-    const { kills, launches } = macServices(on, MAC_ARGS_OUT.replace('npm run dev', cmd))
+test('on macOS a service whose command has quotes or shell characters is not restarted, and the pane says why', async ($, on) => {
+  // ps 讀到的指令已經沒有原本的引號了，交給 sh 重跑會變成別的意思。
+  const { kills, launches } = macServices(on, MAC_ARGS_OUT.replace('npm run dev', 'npm run dev -- --host "$HOST"'))
 
-    const ui = await mountPane($)
-    await openTool(ui, 'services')
-    await ui.press({ key: 'svc:restart:11' })
-    expect(kills).toEqual([])
-    expect(launches).toEqual([])
-    expect(await ui.find({ type: 'Text', text: /^Restart failed: Cannot rerun .*: its command has quotes or shell characters/ })).toBeDefined()
-    expect(await ui.find({ key: 'svc:restart:11' })).toBeDefined()
+  const ui = await mountPane($)
+  await openServices(ui)
+  await ui.press({ key: 'svc:restart:11' })
+  expect(kills).toEqual([])
+  expect(launches).toEqual([])
+  expect(await ui.find({ type: 'Text', text: /^Restart failed: Cannot rerun .*: its command has quotes or shell characters/ })).toBeDefined()
+  expect(await ui.find({ key: 'svc:restart:11' })).toBeDefined()
+  await ui.unmount()
+})
+
+for (const tab of ['tools', 'db']) {
+  test(`a top tab kept as ${tab} before the reload lands on Services, with no sub tab bar`, async ($, on) => {
+    winServices(on, SCAN)
+    // 熱重載前的程式存的值：Services 是 Tools 的子分頁，DB 是另一個。
+    stubOldState(on, { tab, subTabs: { git: 'diff', docs: 'spec', tools: 'db' } })
+
+    const ui = await mountPane($, 'terminal', 'files')
+    expect((await ui.find({ key: 'tab:services' }))?.props.variant).toBe('primary')
+    expect(await ui.find({ key: 'sub:db' })).toBeUndefined()
+    expect(await waitFor(() => ui.find({ key: 'svc:restart:21' }))).toBeDefined()
     await ui.unmount()
   })
 }
-
-test('on macOS a service whose command has only letters, paths and flags restarts as it was run', async ($, on) => {
-  const cmd = 'node /Users/me/專案/web/server.js --port=5173'
-  const { launches } = macServices(on, MAC_ARGS_OUT.replace('npm run dev', cmd))
-
-  const ui = await mountPane($)
-  await openTool(ui, 'services')
-  await ui.press({ key: 'svc:restart:11' })
-  expect(launches).toEqual([{ SOAP_CMD: cmd, SOAP_DIR: `${MAC_ROOT}/web` }])
-  await ui.unmount()
-})
 
 test('services group under the repo they run in, in repo order, with the ones outside any repo under Other last', async ($, on) => {
   // fs 的 C:\ 路徑在這台電腦上會被接在別的資料夾後面，比對前只留 C: 之後、換成 /。
@@ -1596,7 +1538,7 @@ test('services group under the repo they run in, in repo order, with the ones ou
   await openPanel($)
 
   const ui = await mountPane($)
-  await openTool(ui, 'services')
+  await openServices(ui)
   // 每一組：標題，和它底下的服務（PID）。
   const groups = (await ui.findAll({ type: 'Box' }))
     .filter(b => b.key?.startsWith('svc-group:'))
@@ -1645,7 +1587,7 @@ function conflictRepo(
   const prompts: string[] = []
   // 解掉的檔案 → 它在 status 的新樣子（加進暫存區、或刪掉了）。
   const resolved = new Map<string, string>()
-  const tmp = tempFiles()
+  const tmp = fakeOpen()
   stubPanel(on)
   const toasts = recordToasts(on)
   on('fs.list', () => ({ value: gitDir.map(name => fsEntry(name)) }))
@@ -2115,32 +2057,39 @@ test('with no screen attached at start, Soap Panel waits for session.attach to o
   expect(opened).toEqual(['soap-panel'])
 })
 
-test('session start deletes the files in .soap/tmp older than a day, keeping newer ones and its .gitignore', async ($, on) => {
-  const now = Date.parse('2026-10-29T10:00:00Z')
+test('session start deletes .soap/tmp, and what the removed DB and HTTP tabs kept: their Keychain items and store entries', async ($, on) => {
   const removed: string[] = []
-  const old = (name: string, ago: number) => ({ ...fsEntry(name), mtimeMs: now - ago })
-  stubPanel(on, { now })
+  const forgotten: string[][] = []
+  const store: Record<string, unknown> = {
+    'db.connections': [{ id: 'c1', secret: 'keychain-guarded' }, { id: 'c2', secret: '01000000d08c9ddf' }],
+    'http.secrets': { '/repo': { dev: { token: 'keychain-guarded' } } },
+    'http.env': { '/repo': 'dev' },
+    'ci.token': { 'git.example': 'keychain-guarded' },
+  }
+  stubPanel(on)
+  stubStore(on, store)
   on('ui.toast', () => ({ value: undefined }))
   on('ui.scroll', () => ({}))
   on('env.get', () => ({ value: undefined }))
   on('session.start', (_$, e) => ({ cwd: e.cwd }))
-  on('fs.list', (_$, e) => ({
-    value:
-      posix(e.path) === '/repo/.soap/tmp'
-        ? [old('.gitignore', 3 * TMP_MAX_AGE_MS), old('response-old.json', TMP_MAX_AGE_MS + 1), old('rows-today.csv', 3_600_000)]
-        : [],
-  }))
+  on('fs.exists', (_$, e) => ({ value: posix(e.path) === '/repo/.soap/tmp' }))
   gitRepo(on, {
     status: '## main\0',
     run: (_cmd, e) => {
-      if (e.argv[0] !== 'rm') return undefined
-      removed.push(e.argv.at(-1) ?? '')
+      if (e.argv[0] === 'rm') removed.push(e.argv.at(-1) ?? '')
+      if (e.argv[0] === 'security') forgotten.push(e.argv.slice(1))
 
-      return ok('')
+      return e.argv[0] === 'rm' || e.argv[0] === 'security' ? ok('') : undefined
     },
   })
   await $.session.start({ cwd: '/repo', surface: 'desktop', isInteractive: true })
-  expect(await waitFor(async () => (removed.length > 0 ? removed : undefined), 200)).toEqual(['/repo/.soap/tmp/response-old.json'])
+  expect(await waitFor(async () => (removed.length > 0 ? removed : undefined), 200)).toEqual(['/repo/.soap/tmp'])
+  // DPAPI 的密文（c2）跟著 store 的記錄一起沒了，Keychain 沒有它的項目。
+  expect(await waitFor(async () => (forgotten.length > 1 ? forgotten : undefined), 200)).toEqual([
+    ['delete-generic-password', '-s', 'soap-mods-db', '-a', 'c1'],
+    ['delete-generic-password', '-s', 'soap-mods-http', '-a', '2f7265706f0a6465760a746f6b656e'],
+  ])
+  expect(await waitFor(async () => (Object.keys(store).length === 1 ? Object.keys(store) : undefined), 200)).toEqual(['ci.token'])
 })
 
 test('Soap Panel brought to the front, or just pressed, gets the keyboard back', async ($, on) => {

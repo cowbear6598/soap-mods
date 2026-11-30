@@ -1,4 +1,4 @@
-// 這個 mod 存的機密（DB 連線的密碼、CI 的 GitLab token）：macOS 存在 Keychain（security 指令），Windows 用 DPAPI 加密
+// 這個 mod 存的機密（CI 的 GitLab token）：macOS 存在 Keychain（security 指令），Windows 用 DPAPI 加密
 // （只有同一個 Windows 帳號解得開），密文存在 $.store。兩邊都不用另外裝東西，機密也不會出現在任何程序的命令列上。
 // Keychain 的項目加 -T ""：不信任任何程式，誰來讀（連 security 自己、Claude 的 Bash）macOS 都跳視窗要人輸入密碼。
 // 存進去的一律是 UTF-8 的十六進位：security -w 碰到非 ASCII 會自己改印十六進位，分不出來；統一存十六進位，讀回來再解，兩個平台也一樣。
@@ -12,8 +12,7 @@ export type SecretRef = { service: string; account: string }
 
 // 存進 $.store 的記號：機密在 Keychain，加了 -T ""。其他非空字串是 Windows 的 DPAPI 密文。
 export const KEYCHAIN = 'keychain-guarded'
-// 舊版存的記號：DB 的密碼存的時候沒加 -T ""，誰都能不問就讀（DB 讀到後換成 KEYCHAIN，見 db/actions.ts 的 readPassword）；
-// CI 的 token 一開始就加了，照樣讀。
+// 舊版存的記號：CI 的 token 一開始就加了 -T ""，照樣讀。
 export const OLD_KEYCHAIN = 'keychain'
 
 /** `text` as UTF-8, in lowercase hex. */
@@ -42,7 +41,6 @@ const keychainSaveInput = (r: SecretRef, secret: string) => `add-generic-passwor
 // 不加 -w：只確認有這個項目，不印機密（不用讀，也就不會跳視窗）。
 const keychainCheckArgv = (r: SecretRef) => ['security', 'find-generic-password', '-s', r.service, '-a', r.account]
 const keychainReadArgv = (r: SecretRef) => [...keychainCheckArgv(r), '-w']
-const keychainDeleteArgv = (r: SecretRef) => ['security', 'delete-generic-password', '-s', r.service, '-a', r.account]
 
 // ───── Windows：DPAPI ─────
 
@@ -96,10 +94,4 @@ export function readSecret(io: Io, r: SecretRef, saved: string): Promise<string>
   })
 
   return load
-}
-
-/** Forgets the secret; a Keychain item is deleted too (a DPAPI ciphertext goes with its $.store entry). */
-export async function deleteSecret(io: Io, r: SecretRef, saved: string) {
-  cache.delete(cacheKey(r))
-  if (isKeychain(saved)) await io.run(keychainDeleteArgv(r)).catch(() => undefined)
 }

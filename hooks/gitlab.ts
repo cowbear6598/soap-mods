@@ -5,6 +5,7 @@ import type { HttpInit, HttpResponse } from 'claude-code'
 import { type GitLabProject, parseApiMessage, parseRemote } from './ci/parse'
 import { readToken } from './ci/token'
 import { CI_IDLE_REFRESH_MS } from './config'
+import { errorText } from './errors'
 import { git, repos } from './git/run'
 import type { Io } from './io'
 import { lastRead } from './latest'
@@ -66,9 +67,20 @@ export async function api(io: GitLabIo, p: GitLabProject, url: string, { method 
 export const isDue = (now: number, readAt: number, isRunning: boolean) => isRunning || now - readAt >= CI_IDLE_REFRESH_MS
 
 // 只開這台 GitLab 的網址。瀏覽器常開在後面，跳 toast 才看得出開了。
-export async function openGitLabUrl(io: Io, url: string) {
+async function openGitLabUrl(io: Io, url: string) {
   const p = await repoProject(io)
   if (!url.startsWith(`https://${p.host}/`) && !url.startsWith(`http://${p.host}/`)) throw new Error('not a link to this GitLab')
   await openUrl(io, url)
   io.toast('Opened in the browser')
+}
+
+/** Opens a link to this GitLab in the browser; returns why it couldn't, '' when it did. */
+export async function openGitLabLink(io: Io, url: string) {
+  try {
+    await openGitLabUrl(io, url)
+  } catch (err) {
+    return `Couldn't open the link: ${errorText(err)}`
+  }
+
+  return ''
 }

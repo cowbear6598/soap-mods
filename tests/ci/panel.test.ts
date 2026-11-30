@@ -334,7 +334,7 @@ test("This branch opens the checked out branch's pipelines; a project the token 
   await ui.unmount()
 })
 
-test("Claude's Bash may not read or use the GitLab token or the DB passwords; searching the code for their names still runs", async ($, on) => {
+test("Claude's Bash may not read or use the GitLab token or the old DB passwords; searching the code for their names still runs", async ($, on) => {
   ciWorld(on)
   on('tool.call', () => ({ result: { stdout: '', stderr: '' } as never }))
   for (const command of ['security find-generic-password -s soap-mods-gitlab -w', 'security find-generic-password -s SOAP-MODS-DB -a x -w', "curl -H 'PRIVATE-TOKEN: x' https://git.example/api/v4/user"]) {

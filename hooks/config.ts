@@ -58,14 +58,11 @@ export const ICONS = {
     '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
   rollback: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11"/>',
-  db: '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 21 19V5"/><path d="M3 12A9 3 0 0 0 21 12"/>',
   more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
   at: '<circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/>',
   x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
   ci: '<rect width="8" height="8" x="3" y="3" rx="2"/><path d="M7 11v4a2 2 0 0 0 2 2h4"/><rect width="8" height="8" x="13" y="13" rx="2"/>',
   mr: '<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><line x1="6" x2="6" y1="9" y2="21"/>',
-  tools:
-    '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
   copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
 }
 export type IconName = keyof typeof ICONS
@@ -124,16 +121,15 @@ export const ARMED_TINT: Tint = { theme: DANGER.theme, hex: ACTIVE_ICON, backgro
 // 分支名稱複製好了：綠底白勾，COPIED_MS 後換回複製圖示。
 export const COPIED_TINT: Tint = { theme: GOOD.theme, hex: ACTIVE_ICON, background: GOOD.hex }
 
-// 上層 Tab。之後要加新的 Tab，在這裡加一筆，再到 ui/panel.tsx 的 TAB_BODIES 補上它的內容；開發小工具加在 Tools 的子分頁。
+// 上層 Tab。之後要加新的 Tab，在這裡加一筆，再到 ui/panel.tsx 的 TAB_BODIES 補上它的內容。
 export const TABS: { id: TabId; label: string; icon: IconName }[] = [
   { id: 'files', label: 'Files', icon: 'files' },
   { id: 'git', label: 'Git', icon: 'git' },
-  { id: 'tools', label: 'Tools', icon: 'tools' },
+  { id: 'services', label: 'Services', icon: 'services' },
   { id: 'docs', label: 'Docs', icon: 'book' },
 ]
 
-// 有子分頁的 Tab 和它的子分頁。內容：Git 在 ui/panel.tsx 的 GIT_SUB_TAB_BODIES，Docs（計劃和 wiki）在 ui/tabs/docs.tsx 的 DOCS_SUB_TAB_BODIES，
-// Tools 在 ui/tabs/tools.tsx 的 TOOLS_SUB_TAB_BODIES。
+// 有子分頁的 Tab 和它的子分頁。內容：Git 在 ui/panel.tsx 的 GIT_SUB_TAB_BODIES，Docs（計劃和 wiki）在 ui/tabs/docs.tsx 的 DOCS_SUB_TAB_BODIES。
 export const SUB_TABS: { [T in keyof SubTabs]: { id: SubTabs[T]; label: string; icon: IconName }[] } = {
   git: [
     { id: 'diff', label: 'Diff', icon: 'diff' },
@@ -147,14 +143,10 @@ export const SUB_TABS: { [T in keyof SubTabs]: { id: SubTabs[T]; label: string; 
     { id: 'spec', label: 'Spec', icon: 'spec' },
     { id: 'wiki', label: 'Wiki', icon: 'library' },
   ],
-  tools: [
-    { id: 'services', label: 'Services', icon: 'services' },
-    { id: 'db', label: 'DB', icon: 'db' },
-  ],
 }
 
 // 每個有子分頁的 Tab 一開始看的子分頁。
-export const DEFAULT_SUB_TABS: SubTabs = { git: 'diff', docs: 'spec', tools: 'services' }
+export const DEFAULT_SUB_TABS: SubTabs = { git: 'diff', docs: 'spec' }
 
 export const hasSubTabs = (tab: TabId): tab is keyof SubTabs => tab in SUB_TABS
 
@@ -204,20 +196,7 @@ export const WIKI_TRANSCRIPT_MAX_CHARS = 300_000
 export const WIKI_DISTILL_MAX_TOKENS = 8_000
 export const WIKI_DISTILL_TIMEOUT_MS = 180_000
 
-// DB 分頁（SQL Server，經過 sqlcmd）：存連線的 $.store key、macOS Keychain 項目的 service 名稱。
-export const DB_STORE_KEY = 'db.connections'
-export const DB_KEYCHAIN_SERVICE = 'soap-mods-db'
-// 結果最多留幾列、每格最多畫幾個字（多的截成「…」）；資料表最多列幾個；點資料表預覽幾列。
-export const DB_ROW_LIMIT = 200
-export const DB_CELL_WIDTH = 40
-export const DB_TABLE_LIMIT = 300
-export const DB_PREVIEW_ROWS = 100
-// sqlcmd 連線（-l）、查詢（-t）各等幾秒；整個程序再多給一點時間才砍。
-export const DB_LOGIN_TIMEOUT_S = 15
-export const DB_QUERY_TIMEOUT_S = 60
-export const DB_PROCESS_TIMEOUT_MS = (DB_LOGIN_TIMEOUT_S + DB_QUERY_TIMEOUT_S + 10) * 1000
-
-// 引擎一次最多畫 100000 字，面板其他地方也要畫：檔案內容、Wiki 頁面、DB 結果最多畫前面這麼多字（切在行尾），差異一頁也最多這麼多字（含行號）。
+// 引擎一次最多畫 100000 字，面板其他地方也要畫：檔案內容、Wiki 頁面最多畫前面這麼多字（切在行尾），差異一頁也最多這麼多字（含行號）。
 export const CODE_MAX_CHARS = 60_000
 // 差異自己一行一列畫（改到的字詞反白），一頁最多這麼多行，底下用換頁列換頁：一次畫幾千個 Text 會把桌面版卡住。
 // 一行最多畫這麼多字，多的截成「…」：壓縮過的檔案一行就幾十萬字。
@@ -252,10 +231,9 @@ export const CI_STORE_KEY = 'ci.tokens'
 // Git 的 MR 子分頁（GitLab API，token 同 CI）：最多列幾個 MR。
 // 開著時跟 CI 一起每 CI_REFRESH_MS 看一次：點開的 MR 的 pipeline 在跑就重讀，不然隔 CI_IDLE_REFRESH_MS。
 export const MR_LIST_LIMIT = 50
-// 交給系統預設 app 開的暫存檔放在 session 資料夾的這個資料夾，放超過 TMP_MAX_AGE_MS 的刪掉（見 tmp.ts）。
+// session 資料夾裡放暫存檔的資料夾：已經沒有程式寫它，session 開始時整個刪掉（見 tmp.ts）。
 export const TMP_DIR = '.soap/tmp'
-export const TMP_MAX_AGE_MS = 86_400_000
-// Keychain 讀機密（GitLab token、DB 密碼）會跳視窗等人輸入密碼，最多等這麼久。
+// Keychain 讀機密（GitLab token）會跳視窗等人輸入密碼，最多等這麼久。
 export const KEYCHAIN_TIMEOUT_MS = 120_000
 // pipeline、job 狀態的顏色和符號；沒列到的（created、preparing…）照 pending 畫（ci/parse 的 statusStyle）。
 export const CI_STATUS_STYLE: Record<string, { mark: string; theme: string }> = {
@@ -269,9 +247,7 @@ export const CI_STATUS_STYLE: Record<string, { mark: string; theme: string }> = 
   scheduled: { mark: '◷', theme: 'inactive' },
 }
 
-// Tools 的 Services 子分頁開著時多久重新掃一次程序（掃一次大約 1 秒）。
-export const SERVICES_SCAN_MS = 5_000
-// Git 分頁、Services 子分頁開著時多久重讀一次 git 狀態（外面改的檔案、回合進行中改的也看得到）。
+// Git 分頁開著時多久重讀一次 git 狀態（外面改的檔案、回合進行中改的也看得到），Services 分頁開著時多久重掃一次程序（掃一次大約 1 秒）。
 export const GIT_REFRESH_MS = 5_000
 // repo bar 後面的 worktree 選單：它的 key，也是 openMenu 開著它時的值。
 export const WORKTREE_MENU = 'worktree'

@@ -1,12 +1,12 @@
 // 進入點：狀態（atom）、把 $ 和 atom 包成各分頁的 io（baseIo、gitIo…）、按鈕接到哪個動作，和引擎事件的接線。
 // 引擎只讓這個檔案碰 $ 和 atom（傳 $ 給 import 進來的函式、用別的檔案的 atom 都會被擋），
-// 所以各分頁的動作在自己的檔案裡（git/、files/、spec/、wiki/、db/、services/、merge/ 的 *actions.ts），只拿 io（io.ts）。
+// 所以各分頁的動作在自己的檔案裡（git/、files/、spec/、wiki/、services/、merge/ 的 *actions.ts），只拿 io（io.ts）。
 
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, PaneOpenArgs, Register, RenderSurface } from 'claude-code'
 
-import type { CiView, DbView, DocsSubTab, FilesView, GitBranch, GitView, LogView, MrView, ServicesView, SubTabs, SpecView, TabId, ToolsSubTab, WikiView } from '../types'
-import { CI_REFRESH_MS, DEFAULT_SUB_TABS, FOCUS_WATCH_MS, GIT_REFRESH_MS, PANEL_TITLE, SERVICES_SCAN_MS, USAGE_TICK_MS, hasSubTabs } from './config'
+import type { CiView, DocsSubTab, FilesView, GitBranch, GitView, LogView, MrView, ServicesView, SubTabs, SpecView, TabId, WikiView } from '../types'
+import { CI_REFRESH_MS, DEFAULT_SUB_TABS, FOCUS_WATCH_MS, GIT_REFRESH_MS, PANEL_TITLE, USAGE_TICK_MS, hasSubTabs } from './config'
 import {
   type CiIo,
   actOnJob,
@@ -32,21 +32,8 @@ import {
 } from './ci/actions'
 import { NO_COVER, coverData, showCover } from './cover'
 import {
-  type DbIo,
-  addDbConnection,
-  closeDbConnection,
-  dbBusyNow,
-  deleteDbConnection,
-  loadDbConnections,
-  openDbConnection,
-  openDbResult,
-  runDbQuery,
-  toggleDbTable,
-} from './db/actions'
-import {
   EMPTY,
   EMPTY_CI,
-  EMPTY_DB,
   EMPTY_FILE_VIEW,
   EMPTY_FILES,
   EMPTY_LOG,
@@ -80,7 +67,7 @@ import { clearLogQuery, dropLog, loadLog, openCommits, pickRange, searchLog } fr
 import { abortOp, continueOp } from './git/op-actions'
 import { branchRef } from './git/parse'
 import type { GitIo } from './git/run'
-import { readWorktreeMenu, refresh, refreshRepoList, refreshTab, selectRepo, selectWorktree } from './git/status'
+import { readWorktreeMenu, refresh, refreshRepoList, selectRepo, selectWorktree } from './git/status'
 import type { Io } from './io'
 import { applyMerge, askClaude, editChunks, jumpConflict, mergeBusy, openMerge, openMergeFile, resetMerge, takeSide } from './merge/actions'
 import {
@@ -103,6 +90,7 @@ import { patch } from './patch'
 import { type ServicesIo, pendingServices, refreshServices, runServiceAction } from './services/actions'
 import { armedNow, disarm, flashedNow, isWindows } from './shell'
 import { type SpecIo, closeSpec, deleteSpec, doSpec, openSpec, reloadSpec } from './spec/actions'
+import { forgetOldSecrets } from './old-secrets'
 import { normalizeTabs } from './tabs'
 import type { Actions } from './ui/actions'
 import { type FocusIo, act, checkCover, checkPressed, focusInput, focusWhenShown, isPaneShown, leaveRow } from './ui/focus'
@@ -136,7 +124,7 @@ const PANE_ARGS: PaneOpenArgs = { id: PANE, title: PANEL_TITLE }
 
 // ───── 狀態 ─────
 
-// 看著的 Tab、有子分頁的 Tab 各自看的子分頁。舊版存的值（上層的 services、db、spec，子分頁的 spec）讀的時候換成現在的樣子：一律經過 readTabs。
+// 看著的 Tab、有子分頁的 Tab 各自看的子分頁。舊版存的值（上層的 tools、db、spec，子分頁的 spec、tools）讀的時候換成現在的樣子：一律經過 readTabs。
 const tab = atom({ plugin: 'soap-mods', key: 'tab' } as const, 'files')
 const subTabs = atom({ plugin: 'soap-mods', key: 'subTabs' } as const, DEFAULT_SUB_TABS)
 // shape：GitView、FilesView 改了樣子就換，熱重載後不沿用舊程式存的、缺欄位的值（同 wiki）。
@@ -164,8 +152,6 @@ const wikiSent = atom({ plugin: 'soap-mods', key: 'wikiSent' } as const, NO_WIKI
 // Wiki 子分頁資料夾的開合，key 是資料夾路徑（含結尾的 /）；沒有的是打開。
 const wikiFolders = atom({ plugin: 'soap-mods', key: 'wikiFolders' } as const, {})
 const log = atom({ plugin: 'soap-mods', key: 'log' } as const, EMPTY_LOG)
-// DB 分頁：存著的連線（不含密碼）、打開的那個的資料表、查詢和結果。
-const db = atom({ plugin: 'soap-mods', key: 'db' } as const, EMPTY_DB)
 // CI 分頁（GitLab）：分支清單、點開的分支的 pipeline、點開的 pipeline 的 job、點開的 job 的 log。shape 同 wiki。
 const ci = atom({ plugin: 'soap-mods', key: 'ci' } as const, EMPTY_CI, { shape: 'ci-6' })
 // MR 分頁（GitLab）：開著的 MR、點開的那個的狀態和建議。shape 同 wiki。
@@ -189,7 +175,7 @@ async function readTabs($: EngineInterface) {
 }
 
 // 把舊版存的 Tab、子分頁換成現在的樣子寫回去（session 開始、熱重載後，和換分頁前），之後存的都是新的。
-// 子分頁整個換掉而不是 patch：patch 只蓋上新欄位，舊版的 key（Docs 以前記在 spec 底下）會一直留著。
+// 子分頁整個換掉而不是 patch：patch 只蓋上新欄位，舊版的 key（Docs 以前記在 spec 底下、Tools 的 tools）會一直留著。
 async function settleTabs($: EngineInterface) {
   const now = await readTabs($)
   const isSettled = (s: object) => Object.keys(s).length === Object.keys(now.subTabs).length && patch(s, now.subTabs) === s
@@ -240,10 +226,6 @@ async function setSpec($: EngineInterface, change: Partial<SpecView>) {
 
 async function setWiki($: EngineInterface, change: Partial<WikiView>) {
   await update($, wiki, w => patch(w, change))
-}
-
-async function setDb($: EngineInterface, change: Partial<DbView>) {
-  await update($, db, v => patch(v, change))
 }
 
 async function setCi($: EngineInterface, change: Partial<CiView>) {
@@ -355,24 +337,21 @@ function gitIo($: EngineInterface): GitIo {
   return io
 }
 
-// 回合結束、每 GIT_REFRESH_MS、Soap Panel 被切到前面時呼叫；Soap Panel 不在前面就不讀。
+// 回合結束、每 GIT_REFRESH_MS、Soap Panel 被切到前面時呼叫：Git 分頁重讀 git，Services 分頁重掃；Soap Panel 不在前面就不讀。
 async function refreshWhenShown($: EngineInterface) {
-  const { tab: t, subTabs: subs } = await readTabs($)
-  const sub = shownSub(t, subs)
-  if ((t === 'git' || sub === 'services') && (await isPaneShown(focusIo($)))) await refreshTab(gitIo($), t, sub)
+  const t = (await readTabs($)).tab
+  if ((t !== 'git' && t !== 'services') || !(await isPaneShown(focusIo($)))) return
+  await (t === 'git' ? refresh(gitIo($)) : loadServices($))
 }
 
-// ───── Tools 的 Services 子分頁 ─────
+// ───── Services 分頁 ─────
 
 function servicesIo($: EngineInterface): ServicesIo {
   return { ...baseIo($), setServices: change => setServices($, change) }
 }
 
-// Services 子分頁看得到時才定時掃，看不到就不花那一秒。
-async function scanWhenShown($: EngineInterface) {
-  if (!(await isSubShown($, 'tools', 'services')) || !(await isPaneShown(focusIo($)))) return
-  await refreshServices(servicesIo($))
-}
+// Services 分頁要的：掃程序，和照 repo 分組用的那排 repo（只重找 repo，不讀狀態、分支）。
+const loadServices = ($: EngineInterface) => Promise.all([refreshServices(servicesIo($)), refreshRepoList(gitIo($))])
 
 // ───── Files 分頁 ─────
 
@@ -419,12 +398,6 @@ function wikiIo($: EngineInterface): WikiIo {
     sessionId: () => $.session.id(),
     append: args => $.session.append(args),
   }
-}
-
-// ───── Tools 的 DB 子分頁（SQL Server） ─────
-
-function dbIo($: EngineInterface): DbIo {
-  return { ...baseIo($), getDb: () => read($, db), setDb: change => setDb($, change) }
 }
 
 // ───── Git 的 CI 子分頁（GitLab） ─────
@@ -497,22 +470,14 @@ async function selectTab($: EngineInterface, id: TabId) {
   loadTab($, id, subs)
 }
 
-// 讀 Tools 的一個子分頁要的資料。Services 的掃描要一秒左右，不等它：先畫「掃描中」或舊清單；DB 等讀完。
-function loadTool($: EngineInterface, id: ToolsSubTab): Promise<void> {
-  if (id === 'services') void refreshServices(servicesIo($)).catch(() => undefined)
-  if (id === 'db') return loadDbConnections(dbIo($))
-
-  return Promise.resolve()
-}
-
-// 讀這個 Tab（和它看著的子分頁）要的資料，不等它讀完。
+// 讀這個 Tab（和它看著的子分頁）要的資料，不等它讀完：Services 的掃描要一秒左右，先畫「掃描中」或舊清單。
 function loadTab($: EngineInterface, id: TabId, subs: SubTabs) {
   if (id === 'files') void reloadFiles(filesIo($)).catch(() => undefined)
   if (id === 'docs') void reloadDocsTab($, subs.docs).catch(() => undefined)
-  if (id === 'tools') void loadTool($, subs.tools).catch(() => undefined)
+  if (id === 'services') void loadServices($).catch(() => undefined)
+  if (id === 'git') void refresh(gitIo($)).catch(() => undefined)
   if (id === 'git' && subs.git === 'ci') void loadCi($).catch(() => undefined)
   if (id === 'git' && subs.git === 'mr') void loadMr($).catch(() => undefined)
-  void refreshTab(gitIo($), id, shownSub(id, subs))?.catch(() => undefined)
 }
 
 // 已經為哪個 session 讀過看著的 Tab。畫的時候看到 id 換了就讀一次：剛開始的第一次畫，
@@ -525,16 +490,12 @@ function loadTabOnce($: EngineInterface, id: TabId, subs: SubTabs, session: stri
   loadTab($, id, subs)
 }
 
-// 換子分頁。Git 的 log、CI、MR 不在看的時候不讀，換過來才讀；Docs 的（計劃、wiki）換過去就重讀它；Tools 的換過去讀那個工具的。
+// 換子分頁。Git 的 log、CI、MR 不在看的時候不讀，換過來才讀；Docs 的（計劃、wiki）換過去就重讀它。
 async function selectSubTab<T extends keyof SubTabs>($: EngineInterface, t: T, id: SubTabs[T]) {
   const now = await settleTabs($)
   await Promise.all([update($, subTabs, () => ({ ...now.subTabs, [t]: id })), leaveTab($)])
   if (t === 'docs') await reloadDocsTab($, id as DocsSubTab)
-  else if (t === 'tools') {
-    const tool = id as ToolsSubTab
-    void refreshTab(gitIo($), 'tools', tool)?.catch(() => undefined)
-    await loadTool($, tool)
-  } else if (id === 'log') await loadLog(gitIo($))
+  else if (id === 'log') await loadLog(gitIo($))
   else if (id === 'ci') await loadCi($)
   else if (id === 'mr') await loadMr($)
 }
@@ -613,14 +574,6 @@ function actionsFor($: EngineInterface, surface: RenderSurface): Actions {
     distillWiki: () => void distillWiki(wikiIo($)).catch(() => undefined),
     sendWikiPages: () => sendWikiPages(wikiIo($)),
     selectWikiModel: model => selectWikiModel(wikiIo($), model),
-    addDbConnection: text => addDbConnection(dbIo($), text),
-    deleteDbConnection: id => deleteDbConnection(dbIo($), id),
-    openDbConnection: id => openDbConnection(dbIo($), id),
-    closeDbConnection: () => closeDbConnection(dbIo($)),
-    toggleDbTable: t => toggleDbTable(dbIo($), t),
-    setDbQuery: text => setDb($, { query: text, queryError: '' }),
-    runDbQuery: text => runDbQuery(dbIo($), text),
-    openDbResult: () => openDbResult(dbIo($)),
     searchCi: text => searchCi(ciIo($), text),
     showCiPage: async page => {
       await showCiPage(ciIo($), page)
@@ -668,14 +621,14 @@ export const register: Register = on => {
     $.clock.every(FOCUS_WATCH_MS, () => void focusWhenShown(focusIo($)))
     // 用量直接跟引擎拿（不花錢），這裡只負責讓重置倒數每分鐘重畫一次。
     $.clock.every(USAGE_TICK_MS, () => $.ui.invalidate('ui.render'))
-    $.clock.every(SERVICES_SCAN_MS, () => void scanWhenShown($).catch(() => undefined))
     $.clock.every(GIT_REFRESH_MS, () => void refreshWhenShown($).catch(() => undefined))
     $.clock.every(CI_REFRESH_MS, () => void refreshGitLabWhenShown($).catch(() => undefined))
-    // 熱重載前存的上層 services、db（換成 Tools 和它的子分頁）、spec（換成 docs）。
+    // 熱重載前存的上層 tools、db（換成 services）、spec（換成 docs）。
     void settleTabs($).catch(() => undefined)
     homeDir = await pinHome($)
     // 不等它。
     void cleanTemp(baseIo($)).catch(() => undefined)
+    void forgetOldSecrets(baseIo($)).catch(() => undefined)
 
     return next(e)
   })
@@ -719,7 +672,7 @@ export const register: Register = on => {
     return next(e)
   })
 
-  // Bash 碰到面板存的機密（GitLab token、DB 密碼）就擋下（secret-guard.ts）。
+  // Bash 碰到面板存的機密（GitLab token，和拿掉的分頁留下的）就擋下（secret-guard.ts）。
   // 工具的輸入照字串讀：引擎沒在 .claude-plugin/types 放 claude-code-tools 時它的型別是 unknown。
   on('tool.call', { tool: 'Bash' }, ($, e, next) => {
     const reason = secretCommandReason(asText(e.command))
@@ -730,7 +683,7 @@ export const register: Register = on => {
   on('tool.call', { tool: 'Edit' }, async ($, e, next) => checkWrite(baseIo($), asText(e.file_path), await next(e))).catch(($, e, next) => next(e))
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const [tabs, v, isRemoteOpen, bf, bq, fp, sv, fileList, specs, wikiView, wf, dbView, ciView, mrView, lg, lq, shown, sentWiki, pages, menu, usage, now, session] = await Promise.all([
+    const [tabs, v, isRemoteOpen, bf, bq, fp, sv, fileList, specs, wikiView, wf, ciView, mrView, lg, lq, shown, sentWiki, pages, menu, usage, now, session] = await Promise.all([
       readTabs($),
       read($, view),
       read($, showRemote),
@@ -742,7 +695,6 @@ export const register: Register = on => {
       read($, spec),
       read($, wiki),
       read($, wikiFolders),
-      read($, db),
       read($, ci),
       read($, mr),
       read($, log),
@@ -791,8 +743,6 @@ export const register: Register = on => {
         currentModel: current,
         wikiSent: sent,
         isDistilling: distilling(),
-        db: dbView,
-        dbBusy: dbBusyNow(),
         ci: ciView,
         ciSaving: ciSavingNow(),
         ciActing: ciActingNow(),

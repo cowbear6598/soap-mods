@@ -85,7 +85,7 @@ function mrWorld(on: TestOn, { hasToken = true, head = HEAD }: { hasToken?: bool
     const method = e.init?.method ?? 'GET'
     if (e.init?.headers?.['PRIVATE-TOKEN'] !== TOKEN) return json(401, { message: '401 Unauthorized' })
     if (method !== 'GET') {
-      writes.push({ method, url, body: e.init?.body === undefined ? undefined : JSON.parse(e.init.body) })
+      writes.push({ method, url, body: typeof e.init?.body === 'string' ? JSON.parse(e.init.body) : undefined })
       if (url === `${MR}/approve`) {
         await held.approve
         state.approved = true

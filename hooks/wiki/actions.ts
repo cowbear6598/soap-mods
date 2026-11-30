@@ -336,7 +336,7 @@ async function askDistill(io: WikiIo, model: WikiModel | '', current: WikiModel 
   })
 }
 
-// 正在 Distill。跟 dbBusy 一樣放模組變數不放 atom，免得被熱重載中斷後一直停在「Summarizing…」。
+// 正在 Distill。放模組變數不放 atom，免得被熱重載中斷後一直停在「Summarizing…」。
 const isDistilling = busyFlag(false)
 
 export const distilling = isDistilling.get
