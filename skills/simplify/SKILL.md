@@ -77,6 +77,15 @@ Leave a finding unapplied when its fix would change the product's intended behav
 - **建議** — the idea is right, only not for this pass: it is a rewrite that needs testing again, reaches code outside this change, or is cleanup better done later. Say what it would improve and what it would take.
 - **跳過** — not worth doing on its merits: the current behavior is intended, it would break an API or test contract, the gain is too small, the current code reads better, or it is a false positive.
 
+## Phase 3 — Vet 建議
+
+Do not pass 建議 through as the agents wrote them. For each one, read the code it points at yourself (and its callers if it reaches outside the change), then decide:
+
+- **Worth doing** — keep it, with the concrete approach (which files, what change) and the reason it pays off.
+- **Not worth doing** after a closer look — move it to 跳過 with the reason.
+
+Each kept 建議 is a yes/no question for the user. If they answer yes, apply it the same way as Phase 2; if no, drop it.
+
 ## Report
 
 Bullets only, grouped under these headings (in the user's language); omit an empty group. If nothing needed changing, say the code was already clean.
@@ -88,8 +97,8 @@ Bullets only, grouped under these headings (in the user's language); omit an emp
 ## 已刪測試
 - `path` — test name: why
 
-## 建議
-- `path:line` — finding: what it would improve; why not now
+## 建議（逐條回覆 是／否）
+1. `path:line` — 做法：concrete change；原因：why it pays off
 
 ## 跳過
 - `path:line` — finding: why skipped
