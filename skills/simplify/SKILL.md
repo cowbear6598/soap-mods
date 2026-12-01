@@ -70,35 +70,20 @@ Keep comments that explain a non-obvious reason, constraint or tradeoff, and com
 
 ## Phase 2 — Apply
 
-Wait for all six agents. Dedup findings that point at the same line or mechanism, then fix each one directly, including deleting tests and their orphaned helpers (confirm nothing else references a helper first) and rewriting uncovered regression tests as user-flow tests before deleting them.
+Wait for all six agents and dedup findings that point at the same line or mechanism. Do not take a finding as the agent wrote it: read the code it points at yourself (and its callers when the fix reaches outside the change), then decide on your own whether it is worth fixing. Every finding ends as one of two outcomes — there is no "suggest it for later" and no asking the user:
 
-Leave a finding unapplied when its fix would change the product's intended behavior, require changes well outside the scope, or when you judge it a false positive. Sort each one by the reason, without arguing with it:
+- **Worth fixing** — fix it now, in this pass, including deleting tests and their orphaned helpers (confirm nothing else references a helper first) and rewriting uncovered regression tests as user-flow tests before deleting them.
+- **跳過** — not worth doing on its merits: the current behavior is intended, the fix would change the product's intended behavior or break an API or test contract, the gain is too small, the current code reads better, or it is a false positive.
 
-- **建議** — the idea is right, only not for this pass: it is a rewrite that needs testing again, reaches code outside this change, or is cleanup better done later. Say what it would improve and what it would take.
-- **跳過** — not worth doing on its merits: the current behavior is intended, it would break an API or test contract, the gain is too small, the current code reads better, or it is a false positive.
-
-## Phase 3 — Vet 建議
-
-Do not pass 建議 through as the agents wrote them. For each one, read the code it points at yourself (and its callers if it reaches outside the change), then decide:
-
-- **Worth doing** — keep it, with the concrete approach (which files, what change) and the reason it pays off.
-- **Not worth doing** after a closer look — move it to 跳過 with the reason.
-
-Each kept 建議 is a yes/no question for the user. If they answer yes, apply it the same way as Phase 2; if no, drop it.
+The size of a fix is never a reason to skip or defer it. A problem found is solved on the spot, because one left for later breeds more problems: if the fix is a larger rewrite, needs code outside the scope touched, or means re-testing afterwards, do it anyway.
 
 ## Report
 
-Bullets only, grouped under these headings (in the user's language); omit an empty group. If nothing needed changing, say the code was already clean.
+Bullets only, grouped under these two headings (in the user's language); omit an empty group. No suggestions, follow-ups or questions. If nothing needed changing, say the code was already clean.
 
 ```markdown
-## 已清理
-- `path:line` — what changed
-
-## 已刪測試
-- `path` — test name: why
-
-## 建議（逐條回覆 是／否）
-1. `path:line` — 做法：concrete change；原因：why it pays off
+## 已完成
+- `path:line` — what changed (for a deleted test: test name and why)
 
 ## 跳過
 - `path:line` — finding: why skipped
