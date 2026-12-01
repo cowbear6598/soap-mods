@@ -113,6 +113,7 @@ import {
   uncheckAllWikiPages,
 } from './wiki/actions'
 import { secretCommandReason } from './secret-guard'
+import { type SpendIo, refreshSpend, spendNow } from './spend'
 import { cleanTemp } from './tmp'
 import { checkWrite } from './write-check'
 
@@ -284,6 +285,29 @@ async function homeOf($: EngineInterface) {
   if (homeDir === '') homeDir = (await read($, home)) || (await pinHome($))
 
   return homeDir
+}
+
+// 今天、這個月的花費讀 ~/.claude/projects 的對話紀錄（有設 CLAUDE_CONFIG_DIR 就用它）。
+function spendIo($: EngineInterface): SpendIo {
+  return {
+    projectsDir: async () => {
+      const [config, home, profile] = await Promise.all([$.env.get('CLAUDE_CONFIG_DIR'), $.env.get('HOME'), $.env.get('USERPROFILE')])
+      const base = config || (home || profile ? `${home || profile}/.claude` : '')
+
+      return base === '' ? '' : `${base.replace(/[\\/]+$/, '')}/projects`
+    },
+    list: abs => $.fs.list(abs),
+    read: (abs, offset, length) => $.fs.read(abs, { offset, length }),
+    now: () => $.clock.now(),
+  }
+}
+
+// 重算今天、這個月的花費，數字變了才重畫。
+async function updateSpend($: EngineInterface) {
+  const before = spendNow()
+  await refreshSpend(spendIo($)).catch(() => undefined)
+  const after = spendNow()
+  if (after !== undefined && (before?.today !== after.today || before.month !== after.month)) $.ui.invalidate('ui.render')
 }
 
 // 各分頁的動作在自己的檔案裡（files/actions.ts…）：它們不能碰 $ 和 atom，這裡把要用的包成閉包給它們（io.ts）。
@@ -620,7 +644,12 @@ export const register: Register = on => {
     if (!isOpenPending) void $.ui.open(PANE_ARGS)
     $.clock.every(FOCUS_WATCH_MS, () => void focusWhenShown(focusIo($)))
     // 用量直接跟引擎拿（不花錢），這裡只負責讓重置倒數每分鐘重畫一次。
-    $.clock.every(USAGE_TICK_MS, () => $.ui.invalidate('ui.render'))
+    // 今天、這個月的花費也一起重算（只讀新寫的部分）：別的對話花的錢這段對話不會收到通知。
+    $.clock.every(USAGE_TICK_MS, () => {
+      $.ui.invalidate('ui.render')
+      void updateSpend($)
+    })
+    void updateSpend($)
     $.clock.every(GIT_REFRESH_MS, () => void refreshWhenShown($).catch(() => undefined))
     $.clock.every(CI_REFRESH_MS, () => void refreshGitLabWhenShown($).catch(() => undefined))
     // 熱重載前存的上層 tools、db（換成 services）、spec（換成 docs）。
@@ -644,9 +673,10 @@ export const register: Register = on => {
     return r
   })
 
-  // 某個用量視窗動了一整個百分點，就重畫底部的用量。
+  // 用量視窗動了一整個百分點、context 或花費變了，就重畫底部的用量。
   on('session.measure', ($, e, next) => {
-    if (e.changed.includes('rateLimits')) $.ui.invalidate('ui.render')
+    $.ui.invalidate('ui.render')
+    if (e.changed.includes('cost')) void updateSpend($)
 
     return next(e)
   })
@@ -758,6 +788,8 @@ export const register: Register = on => {
         cover: shown,
         isMergeBusy: mergeBusy(),
         usage: usage?.rateLimits ?? [],
+        session: usage,
+        spend: spendNow(),
         now,
         openMenu: menu,
       },

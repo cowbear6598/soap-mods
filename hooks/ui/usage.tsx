@@ -1,5 +1,8 @@
+import type { RenderChildren } from 'claude-code'
+
 import { ACTIVE_BG, DANGER, GOOD, USAGE_BAR_EMPTY, USAGE_BAR_FULL, USAGE_BAR_PX, USAGE_WINDOWS, WARN } from '../config'
-import type { UsageReading } from './actions'
+import type { Spend } from '../spend'
+import type { SessionFigures, UsageReading } from './actions'
 import { stretchedSvg } from './svg'
 import type { Widgets } from './widgets'
 
@@ -22,8 +25,21 @@ function formatResetIn(resetsAt: string | undefined, now: number) {
   return `${m}m`
 }
 
+// token 數寫成「85k」「1.2M」。
+function formatTokens(n: number) {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`
+
+  return `${Math.round(n / 1000)}k`
+}
+
+// 花費到分：「$1.23」；不到一分寫「<$0.01」。
+function formatCost(usd: number) {
+  return usd > 0 && usd < 0.005 ? '<$0.01' : `$${usd.toFixed(2)}`
+}
+
 // windows：引擎給的用量讀數；讀不到時是空的，每一半都畫「—」。
-export function usageBar(w: Widgets, windows: readonly UsageReading[], now: number) {
+// session：這段對話的 context 和花費；spend：今天、這個月的花費（spend.ts）。讀不到的都畫「—」。
+export function usageBar(w: Widgets, windows: readonly UsageReading[], session: SessionFigures | undefined, spend: Spend | undefined, now: number) {
   const { Box, Text } = w
 
   // 終端機的文字 bar：剩餘、用掉的各一格百分比寬的 Box，裡面一長串方塊被裁到那個寬度，填滿那一半。
@@ -77,5 +93,49 @@ export function usageBar(w: Widgets, windows: readonly UsageReading[], now: numb
     )
   }
 
-  return <Box width="100%">{USAGE_WINDOWS.map(half)}</Box>
+  // 上面兩行：context 用了多少、這段對話花了多少（估計值，跟 /cost 一樣）；今天、這個月花了多少。
+  const context = session?.context
+  const used = context?.percent ?? (context?.tokens === undefined ? undefined : Math.round((context.tokens / context.window) * 100))
+  const cost = session?.cost
+  // 一格：「label · 值」，值是 undefined 就畫「—」。
+  const cell = (key: string, label: string, value: RenderChildren | undefined) => (
+    <Box key={`usage:${key}`} width="50%" paddingX={1}>
+      <Text dimColor>{`${label} · `}</Text>
+      {value ?? <Text dimColor>—</Text>}
+    </Box>
+  )
+  const money = (usd: number | undefined, color: string, prefix = '') =>
+    usd === undefined ? undefined : (
+      <Text bold color={color}>
+        {`${prefix}${formatCost(usd)}`}
+      </Text>
+    )
+  const figures = (
+    <Box width="100%" flexDirection="column">
+      <Box width="100%">
+        {cell(
+          'context',
+          'Context',
+          context === undefined || used === undefined ? undefined : (
+            <Box>
+              <Text bold color={usageLevel(100 - used).theme}>{`${used}%`}</Text>
+              <Text dimColor>{` · ${formatTokens(context.tokens ?? (context.window * used) / 100)}/${formatTokens(context.window)}`}</Text>
+            </Box>
+          ),
+        )}
+        {cell('cost', 'Session', money(cost?.usd, 'warning', cost?.hasUnknownPrice === true ? '~' : ''))}
+      </Box>
+      <Box width="100%">
+        {cell('today', 'Today', money(spend?.today, 'warning'))}
+        {cell('month', 'Month', money(spend?.month, 'suggestion'))}
+      </Box>
+    </Box>
+  )
+
+  return (
+    <Box width="100%" flexDirection="column" gap={1}>
+      {figures}
+      <Box width="100%">{USAGE_WINDOWS.map(half)}</Box>
+    </Box>
+  )
 }

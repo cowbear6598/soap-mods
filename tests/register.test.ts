@@ -39,7 +39,8 @@ test('the bottom of the pane shows 5h and weekly remaining, half each, on both s
   on('session.usage', () => ({
     value: {
       startedAt: now,
-      context: { window: 200000 },
+      context: { window: 200000, tokens: 85000, percent: 42 },
+      cost: { usd: 1.234 },
       rateLimits: [
         { kind: 'five_hour', percentUsed: 23.5, resetsAt: '2026-10-09T12:13:00Z' },
         { kind: 'seven_day', percentUsed: 85, resetsAt: '2026-10-12T13:00:00Z' },
@@ -58,6 +59,10 @@ test('the bottom of the pane shows 5h and weekly remaining, half each, on both s
     expect(await ui.find({ type: 'Text', text: '15%' })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: ' · 2h 13m' })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: ' · 3d 3h 0m' })).toBeDefined()
+    // 上面一行：context 用量和這段對話的花費。
+    expect(await ui.find({ type: 'Text', text: '42%' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: ' · 85k/200k' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: '$1.23' })).toBeDefined()
     // 終端機的 bar 是一段 █ 接一段 ░，顏色跟剩下的多少走。
     if (surface === 'terminal') {
       expect((await ui.findAll({ type: 'Text', text: /^█+$/ })).map(t => t.props.color)).toEqual(['success', 'error'])
@@ -73,7 +78,9 @@ function usage(on: TestOn) {
   on('session.usage', () => ({
     value: {
       startedAt: 0,
+      // context 還沒有讀數，這段對話的花費有；今天、這個月的花費讀不到 fs（測試沒接）。
       context: { window: 200000 },
+      cost: { usd: 0 },
       rateLimits: state.used.map((percentUsed, i) => ({ kind: i === 0 ? 'five_hour' : 'seven_day', percentUsed })),
     },
   }))
@@ -92,13 +99,14 @@ test('the usage bar shows — until there is a reading, then colors what is left
   })
 
   const ui = await mountPane($, 'desktop')
-  expect(await ui.findAll({ type: 'Text', text: '—' })).toHaveLength(2)
+  // 5h、weekly 各一個，加上 context、Today、Month 的。
+  expect(await ui.findAll({ type: 'Text', text: '—' })).toHaveLength(5)
   expect((await colors()).bars).toEqual([])
 
   // 剩一半不算多於一半：黃。
   state.used = [40, 50]
   await ui.redraw()
-  expect(await ui.find({ type: 'Text', text: '—' })).toBeUndefined()
+  expect(await ui.findAll({ type: 'Text', text: '—' })).toHaveLength(3)
   expect(await colors()).toEqual({ percents: [['60%', 'success'], ['50%', 'warning']], bars: [GOOD.hex, WARN.hex] })
 
   state.used = [79, 80]

@@ -3,6 +3,8 @@
 
 import type { Elements, RenderSurface, SessionUsage, UiPressArgument } from 'claude-code'
 
+import type { Spend } from '../spend'
+
 import type {
   CiJob,
   CiJobAction,
@@ -39,6 +41,8 @@ export type Ui = Elements[RenderSurface]
 export type Press = (fn: () => unknown, ringKey?: string) => (e: UiPressArgument) => Promise<void>
 
 export type UsageReading = SessionUsage['rateLimits'][number]
+// 這段對話的 context 用量和花費（跟 status line 同一組數字）；讀不到是 undefined。
+export type SessionFigures = Pick<SessionUsage, 'context' | 'cost'>
 
 export type Actions = {
   selectTab: (id: TabId) => unknown
@@ -228,6 +232,9 @@ export type PanelData = {
   cover: Cover
   isMergeBusy: boolean
   usage: readonly UsageReading[]
+  session: SessionFigures | undefined
+  // 今天、這個月花了多少（spend.ts）；還沒算好是 undefined。
+  spend: Spend | undefined
   now: number
   // 終端機開著的下拉選單的 key，'' 是沒有。
   openMenu: string

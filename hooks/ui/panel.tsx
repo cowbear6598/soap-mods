@@ -178,7 +178,7 @@ export function renderPanel(drawUi: Ui, d: PanelData, a: Actions, press: Press) 
       {content}
       <Box flexDirection="column" marginTop={1}>
         {divider(w)}
-        {usageBar(w, d.usage, d.now)}
+        {usageBar(w, d.usage, d.session, d.spend, d.now)}
       </Box>
       {!isTerminal && strayKeys(w, bound)}
     </Box>
