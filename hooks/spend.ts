@@ -51,7 +51,7 @@ const WEB_SEARCH_USD = 0.01
 
 const modelId = (model: string) => model.replace(/^(us|eu|global|apac)\.anthropic\./, '').replace(/^anthropic\./, '')
 
-export function priceOf(model: string): Price {
+function priceOf(model: string): Price {
   const id = modelId(model)
 
   return PRICES.find(([prefix]) => id.startsWith(prefix))?.[1] ?? FALLBACK_PRICE
@@ -101,7 +101,7 @@ let month = ''
 let latest: Spend | undefined
 
 // 一行 jsonl 裡有 usage 的回應，記進 seen（同一個 id 第二次出現不算）。
-export function addLine(into: Seen, line: string) {
+function addLine(into: Seen, line: string) {
   if (!line.includes('"usage"')) return
   let row: unknown
   try {

@@ -10,7 +10,7 @@ import { errorText } from '../errors'
 import { type GitLabIo, TokenRefused, api, isDue, openGitLabLink, repoProject } from '../gitlab'
 import { lastRead, latestOnly } from '../latest'
 import { filterWords, hasQuery, searchWords } from '../search'
-import { busyFlag, isConfirmed, pressFlag } from '../shell'
+import { busyFlag, isConfirmed, pressFlag } from '../buttons'
 import { clampPage } from '../text'
 import {
   type GitLabProject,
@@ -140,11 +140,11 @@ export async function loadBranches(io: CiIo, { isFresh = true }: { isFresh?: boo
 // pipeline 配上 commit 標題：有沒記過的 sha 才讀分支最新的 commit。讀不到（tag、merge request 的 ref、很舊的 commit）就不寫，pipeline 照列。
 async function withTitles(io: CiIo, p: GitLabProject, ref: string, pipelines: CiPipeline[]) {
   if (pipelines.some(x => !titles.has(x.sha))) {
-    const found = await api(io, p, commitsUrl(p, ref)).then(
+    const titleBySha = await api(io, p, commitsUrl(p, ref)).then(
       r => parseCommitTitles(r.text),
       () => new Map<string, string>(),
     )
-    for (const x of pipelines) titles.set(x.sha, found.get(x.sha) ?? '')
+    for (const x of pipelines) titles.set(x.sha, titleBySha.get(x.sha) ?? '')
   }
 
   return pipelines.map(x => ({ ...x, title: titles.get(x.sha) ?? '' }))

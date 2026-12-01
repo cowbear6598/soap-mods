@@ -22,7 +22,7 @@ import {
   PATH_NAME_WIDTH,
   ROW_BUTTON_LABEL,
 } from '../config'
-import type { Actions, PanelData, Press, Ui } from './actions'
+import type { Actions, PanelData, Press, Ui } from './types'
 import { diffBody } from './diffBody'
 import { DIVIDER_SVG, iconSvg } from './svg'
 
@@ -189,60 +189,63 @@ export function makeWidgets(
     return style.isEnd === true ? [pad, shown] : [shown, pad]
   }
 
-  const pressRow = (row: Row) => {
-    if (isTerminal) {
-      // 有 detail 時名稱和它一起當按鈕、吃掉剩下的寬度，labelWidth 改成把名稱補滿那麼寬。
-      const hasDetail = row.detail !== undefined
-      const labelWidth = hasDetail ? undefined : row.labelWidth
-      const isWhole = row.isWholePressable === true
-      // 整行能點、rest 又要緊跟在名稱後面（branch 的切換提示）：rest 畫進名稱那顆按鈕，按鈕照樣撐滿整行，trailing 才貼最右邊。
-      const innerRest = isWhole && row.isTruncated !== true && labelWidth === undefined && row.rest ? row.rest : undefined
-      const grows = labelWidth === undefined && (row.isTruncated === true || !row.rest || innerRest !== undefined)
-      const fills = labelWidth !== undefined || grows
-      const label = fills ? truncate(row.label, fill.length) : row.label
-      const shown = hasDetail && row.labelWidth !== undefined ? fit(label, row.labelWidth) : label
-      const onPress = press(row.onPress, row.ringKey)
-      // 按鈕本身吃不到顏色、粗體，名稱包一層 Text（資料夾列的 FOLDER_COLOR、標題列的粗體）。
-      const name = (text: string) => (
-        <Text bold={row.isBold} color={row.color} hover={row.labelHover}>
-          {text}
-        </Text>
-      )
+  // 終端機：名稱自己當按鈕（見上面的說明）。
+  const terminalRow = (row: Row) => {
+    // 有 detail 時名稱和它一起當按鈕、吃掉剩下的寬度，labelWidth 改成把名稱補滿那麼寬。
+    const hasDetail = row.detail !== undefined
+    const labelWidth = hasDetail ? undefined : row.labelWidth
+    const isWhole = row.isWholePressable === true
+    // 整行能點、rest 又要緊跟在名稱後面（branch 的切換提示）：rest 畫進名稱那顆按鈕，按鈕照樣撐滿整行，trailing 才貼最右邊。
+    const innerRest = isWhole && row.isTruncated !== true && labelWidth === undefined && row.rest ? row.rest : undefined
+    const grows = labelWidth === undefined && (row.isTruncated === true || !row.rest || innerRest !== undefined)
+    const fills = labelWidth !== undefined || grows
+    const label = fills ? truncate(row.label, fill.length) : row.label
+    const shown = hasDetail && row.labelWidth !== undefined ? fit(label, row.labelWidth) : label
+    const onPress = press(row.onPress, row.ringKey)
+    // 按鈕本身吃不到顏色、粗體，名稱包一層 Text（資料夾列的 FOLDER_COLOR、標題列的粗體）。
+    const name = (text: string) => (
+      <Text bold={row.isBold} color={row.color} hover={row.labelHover}>
+        {text}
+      </Text>
+    )
 
-      const rowButton = (key: string, children: RenderChildren, buttonLabel?: string) => (
-        <Button key={key} label={buttonLabel} plain dimColor={row.isDim} onPress={onPress}>
-          {children}
-        </Button>
-      )
-      const outerLead = isWhole ? undefined : row.lead
-      const innerLead = isWhole && row.lead !== undefined ? [row.lead].flat().flatMap(item => [item, NBSP]) : undefined
-      const rest = innerRest !== undefined ? undefined : isWhole && row.rest ? rowButton(`${row.key}:rest`, row.rest) : row.rest
+    const rowButton = (key: string, children: RenderChildren, buttonLabel?: string) => (
+      <Button key={key} label={buttonLabel} plain dimColor={row.isDim} onPress={onPress}>
+        {children}
+      </Button>
+    )
+    const outerLead = isWhole ? undefined : row.lead
+    const innerLead = isWhole && row.lead !== undefined ? [row.lead].flat().flatMap(item => [item, NBSP]) : undefined
+    const rest = innerRest !== undefined ? undefined : isWhole && row.rest ? rowButton(`${row.key}:rest`, row.rest) : row.rest
 
-      return (
-        <Box key={`${row.key}:row`} gap={1} paddingLeft={row.indent ?? 2} hover={{ backgroundColor: ACTIVE_BG }}>
-          {outerLead}
-          {fills ? (
-            // 寬度由 width、flexGrow 定，底下只墊一格撐出列高（被上面蓋住）；按鈕放在 absolute 那層，那串空白才不會把 rest、trailing 擠出畫面。
-            <Box position="relative" width={labelWidth} flexGrow={grows ? 1 : undefined} flexShrink={1} minWidth={0} overflow="hidden">
-              <Text>{NBSP}</Text>
-              {rowOverlay(
-                rowButton(row.key, [
-                  innerLead,
-                  name(nbsp(shown)),
-                  innerRest !== undefined && [NBSP, innerRest],
-                  row.detail && <Text dimColor>{nbsp(` ${row.detail}`)}</Text>,
-                  fill,
-                ], label),
-              )}
-            </Box>
-          ) : (
-            rowButton(row.key, [innerLead, name(label)], label)
-          )}
-          {grows && rest ? <Box flexShrink={0}>{rest}</Box> : rest}
-          {row.trailing !== undefined && <Box flexShrink={0}>{row.trailing}</Box>}
-        </Box>
-      )
-    }
+    return (
+      <Box key={`${row.key}:row`} gap={1} paddingLeft={row.indent ?? 2} hover={{ backgroundColor: ACTIVE_BG }}>
+        {outerLead}
+        {fills ? (
+          // 寬度由 width、flexGrow 定，底下只墊一格撐出列高（被上面蓋住）；按鈕放在 absolute 那層，那串空白才不會把 rest、trailing 擠出畫面。
+          <Box position="relative" width={labelWidth} flexGrow={grows ? 1 : undefined} flexShrink={1} minWidth={0} overflow="hidden">
+            <Text>{NBSP}</Text>
+            {rowOverlay(
+              rowButton(row.key, [
+                innerLead,
+                name(nbsp(shown)),
+                innerRest !== undefined && [NBSP, innerRest],
+                row.detail && <Text dimColor>{nbsp(` ${row.detail}`)}</Text>,
+                fill,
+              ], label),
+            )}
+          </Box>
+        ) : (
+          rowButton(row.key, [innerLead, name(label)], label)
+        )}
+        {grows && rest ? <Box flexShrink={0}>{rest}</Box> : rest}
+        {row.trailing !== undefined && <Box flexShrink={0}>{row.trailing}</Box>}
+      </Box>
+    )
+  }
+
+  // 桌面版：內容照常排，上面疊一顆透明按鈕。
+  const desktopRow = (row: Row) => {
     const shrinks = row.isTruncated === true || row.labelWidth !== undefined
     const label = (
       <Text bold={row.isBold} color={row.color} dimColor={row.isDim} hover={row.labelHover} wrap={shrinks ? 'truncate-end' : undefined}>
@@ -290,6 +293,8 @@ export function makeWidgets(
       pressable
     )
   }
+
+  const pressRow = (row: Row) => (isTerminal ? terminalRow(row) : desktopRow(row))
 
   // 一個檔案一列：彩色狀態字母（status，Files 搜尋沒有）、固定寬的檔名、淡色的說明和資料夾。
   // 資料夾吃掉剩下的寬度，太長時截頭，縮得比檔名快，右邊的按鈕才不會被擠出去。diff、log、conflict、Files 搜尋共用。
@@ -366,6 +371,19 @@ export function makeWidgets(
     )
   }
 
+  // select、floatSelect 共用：選項的名稱（不在選項裡就照原值）、最長的選項有幾個字、選單裡的一列「 名稱 ✓ 」。
+  type SelectOption = { value: string; label: string }
+  const currentLabel = (options: SelectOption[], value: string) => options.find(o => o.value === value)?.label ?? value
+  const widestLabel = (options: SelectOption[]) => Math.max(...options.map(o => o.label.length))
+  const optionButton = (key: string, option: SelectOption, props: { value: string; onSelect: (value: string) => unknown }, width: number) => (
+    <Button
+      key={`${key}:${option.value}`}
+      label={` ${fit(option.label, width)} ${option.value === props.value ? '✓' : ' '} `}
+      plain
+      onPress={press(() => props.onSelect(option.value), key)}
+    />
+  )
+
   // 下拉選單（Wiki 的模型）；手機版沒有 Select，是 null。終端機的 Select 只吃鍵盤（滑鼠點選項沒反應、展開還會變寬、點了收不回去），
   // 自己畫一個：ACTIVE_BG 底的「Opus ▾」點了開合（開著哪個記在 menu.open），底下隔一條線列出選項，選的在箭頭那欄打勾；
   // 點了就選、收起來（press 收的），焦點圈回到「Opus ▾」。每一列都補到同一個寬度，開合時不會變寬。
@@ -382,10 +400,10 @@ export function makeWidgets(
     if (!isTerminal) {
       return <ui.Select key={key} label={props.label} value={props.value} options={props.options} onSelect={value => void props.onSelect(value)} />
     }
-    const width = Math.max(...props.options.map(o => o.label.length))
+    const width = widestLabel(props.options)
     // 每一列「 名稱 ✓ 」：名稱前後各一格、箭頭或勾一格、再一格。
     const rowWidth = width + 4
-    const current = props.options.find(o => o.value === props.value)?.label ?? props.value
+    const current = currentLabel(props.options, props.value)
     const isOpen = menu.open === key
 
     return (
@@ -397,14 +415,7 @@ export function makeWidgets(
             <Text key={`${key}:divider`} dimColor>
               {DIVIDER_CHAR.repeat(rowWidth)}
             </Text>,
-            ...props.options.map(o => (
-              <Button
-                key={`${key}:${o.value}`}
-                label={` ${fit(o.label, width)} ${o.value === props.value ? '✓' : ' '} `}
-                plain
-                onPress={press(() => props.onSelect(o.value), key)}
-              />
-            )),
+            ...props.options.map(option => optionButton(key, option, props, width)),
           ]}
         </Box>
       </Box>
@@ -432,8 +443,8 @@ export function makeWidgets(
     if (!isTerminal) {
       return { field: <ui.Select key={key} label={props.label} value={props.value} options={props.options} onSelect={value => void props.onSelect(value)} />, card: null }
     }
-    const current = props.options.find(o => o.value === props.value)?.label ?? props.value
-    const width = Math.max(...props.options.map(o => o.label.length))
+    const current = currentLabel(props.options, props.value)
+    const width = widestLabel(props.options)
     const isOpen = menu.open === key
     const open = async () => {
       await props.onOpen?.()
@@ -456,14 +467,7 @@ export function makeWidgets(
     const card = isOpen && (
       <Box key={`${key}:card`} position="absolute" top={props.top} {...place}>
         <Box width={cardWidth} flexDirection="column" borderStyle="round" borderColor={MUTED} backgroundColor={MENU_BG}>
-          {props.options.map(o => (
-            <Button
-              key={`${key}:${o.value}`}
-              label={` ${fit(o.label, width)} ${o.value === props.value ? '✓' : ' '} `}
-              plain
-              onPress={press(() => props.onSelect(o.value), key)}
-            />
-          ))}
+          {props.options.map(option => optionButton(key, option, props, width))}
         </Box>
       </Box>
     )

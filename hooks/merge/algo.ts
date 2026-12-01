@@ -60,8 +60,12 @@ export function parseConflicts(text: string): MergeText | null {
       } else if (part === 'theirs' && isMark(line, THEIRS_MARK)) {
         end = j
         break
+      } else if (part === 'ours') {
+        ours.push(line)
+      } else if (part === 'base') {
+        base?.push(line)
       } else {
-        ;(part === 'ours' ? ours : part === 'base' ? (base ?? []) : theirs).push(line)
+        theirs.push(line)
       }
     }
     if (end === -1) return null
@@ -160,13 +164,14 @@ export function diffLines(a: string[], b: string[]): DiffHunk[] {
   }
   shared.reverse()
 
+  // 兩條共有的行之間沒對上的就是一段變更；最後補一個「結尾」當終點。
   const hunks: DiffHunk[] = []
-  let pa = 0
-  let pb = 0
-  for (const [sa, sb] of [...shared, [n, m] as [number, number]]) {
-    if (sa > pa || sb > pb) hunks.push({ aStart: head + pa, aEnd: head + sa, bStart: head + pb, bEnd: head + sb })
-    pa = sa + 1
-    pb = sb + 1
+  let aFrom = 0
+  let bFrom = 0
+  for (const [sharedA, sharedB] of [...shared, [n, m] as [number, number]]) {
+    if (sharedA > aFrom || sharedB > bFrom) hunks.push({ aStart: head + aFrom, aEnd: head + sharedA, bStart: head + bFrom, bEnd: head + sharedB })
+    aFrom = sharedA + 1
+    bFrom = sharedB + 1
   }
 
   return hunks
@@ -268,11 +273,13 @@ export function merge3(base: string[] | null, ours: string[], theirs: string[]):
     let lo = first.baseStart
     let hi = first.baseEnd
     i += 1
-    for (let next = changes[i]; next !== undefined && next.baseStart <= hi; next = changes[i]) {
+    let next = changes[i]
+    while (next !== undefined && next.baseStart <= hi) {
       group.push(next)
       lo = Math.min(lo, next.baseStart)
       hi = Math.max(hi, next.baseEnd)
       i += 1
+      next = changes[i]
     }
 
     pushSame(base.slice(at, lo))

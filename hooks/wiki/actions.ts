@@ -19,7 +19,8 @@ import { type Found, byName, walkTree } from '../files/list'
 import type { Io } from '../io'
 import { latestOnly } from '../latest'
 import { unifiedDiff } from '../merge/algo'
-import { busyFlag, flash, isConfirmed, removePath } from '../shell'
+import { busyFlag, flash, isConfirmed } from '../buttons'
+import { removePath } from '../shell'
 import { cutAtLineEnd } from '../text'
 import {
   type PageText,
@@ -207,24 +208,32 @@ export async function openWikiPage(io: WikiIo, path: string) {
 
 // 看一份草稿：新頁面畫它的 Markdown；改既有頁面的畫原頁面到草稿的差異；搬移、刪除畫那頁現在的內容（讀不到就說，Accept 照樣按得到）。
 // 頁面在不在看當下的，不看清單上的。
+async function readDraftView(io: WikiIo, root: string, id: string) {
+  const draft = await readDraft(io, root, id)
+  if (draft.kind !== 'write') {
+    const from = draftPages(draft).from ?? draft.target
+
+    return io.readFile(pageAbs(root, from)).then(
+      text => ({ isNew: false, ...cutAtLineEnd(text.trim()), diff: '', readError: '' }),
+      (err: unknown) => ({ isNew: false, text: '', diff: '', isTruncated: false, readError: `Couldn't read ${wikiPath(from)}: ${errorText(err)}` }),
+    )
+  }
+  const page = await io.readFile(pageAbs(root, draft.target)).catch(() => undefined)
+  if (page === undefined) return { isNew: true, ...cutAtLineEnd(draft.body), diff: '', readError: '' }
+
+  return { isNew: false, text: draft.body, diff: unifiedDiff(page, `${draft.body}\n`), isTruncated: false, readError: '' }
+}
+
 export async function openWikiDraft(io: WikiIo, id: string) {
   const isStale = wikiReads.start()
   const root = await io.root()
-  const shown = await (async () => {
-    const d = await readDraft(io, root, id)
-    if (d.kind !== 'write') {
-      const from = draftPages(d).from ?? d.target
-
-      return io.readFile(pageAbs(root, from)).then(
-        text => ({ isNew: false, ...cutAtLineEnd(text.trim()), diff: '', readError: '' }),
-        (err: unknown) => ({ isNew: false, text: '', diff: '', isTruncated: false, readError: `Couldn't read ${wikiPath(from)}: ${errorText(err)}` }),
-      )
-    }
-    const page = await io.readFile(pageAbs(root, d.target)).catch(() => undefined)
-    if (page === undefined) return { isNew: true, ...cutAtLineEnd(d.body), diff: '', readError: '' }
-
-    return { isNew: false, text: d.body, diff: unifiedDiff(page, `${d.body}\n`), isTruncated: false, readError: '' }
-  })().catch((err: unknown) => ({ isNew: true, text: '', diff: '', isTruncated: false, readError: `Couldn't read draft ${id}: ${errorText(err)}` }))
+  const shown = await readDraftView(io, root, id).catch((err: unknown) => ({
+    isNew: true,
+    text: '',
+    diff: '',
+    isTruncated: false,
+    readError: `Couldn't read draft ${id}: ${errorText(err)}`,
+  }))
   if (isStale()) return
   const prev = await io.getWiki()
   const { isNew, ...view } = shown

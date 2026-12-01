@@ -7,7 +7,7 @@ import { NO_MESSAGES } from '../defaults'
 import { failure } from '../errors'
 import { absPath } from '../files/list'
 import type { Io } from '../io'
-import { isConfirmed } from '../shell'
+import { isConfirmed } from '../buttons'
 import type { Repo } from './repo'
 import { GIT_ENV } from './repo'
 

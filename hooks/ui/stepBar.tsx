@@ -1,7 +1,7 @@
 // 差異和檔案內容最上面那排：← Back（b）；有好幾個檔案時接著「3 of 15 files」和 Previous／Next（n／m）。
 // key 是「prefix:back」這種，焦點圈認得 *:back（keys.ts）。
 
-import type { Press, Ui } from './actions'
+import type { Press, Ui } from './types'
 
 export function backButton(ui: Pick<Ui, 'Button'>, press: Press, prefix: string, onBack: () => unknown) {
   return <ui.Button key={`${prefix}:back`} label="← Back" hotkey="b" onPress={press(onBack)} />

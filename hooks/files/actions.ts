@@ -12,8 +12,9 @@ import { latestOnly } from '../latest'
 import { neighbour } from '../neighbour'
 import { patch } from '../patch'
 import { hasQuery } from '../search'
-import { powershellArgv } from '../services/scan'
-import { disarm, isConfirmed, isWindows, openFile, openReason, removePath, runOk } from '../shell'
+import { powershellArgv } from '../powershell'
+import { disarm, isConfirmed } from '../buttons'
+import { isWindows, openFile, openReason, removePath, runOk } from '../shell'
 import {
   type WalkRule,
   absPath,

@@ -6,7 +6,8 @@ import { RESTART_CHECK_MS, RESTART_GAP_MS } from '../config'
 import { errorText, failure, isMissingCommand } from '../errors'
 import type { Io } from '../io'
 import { coalesce } from '../latest'
-import { busyFlag, isConfirmed, isWindows, runOk } from '../shell'
+import { busyFlag, isConfirmed } from '../buttons'
+import { isWindows, runOk } from '../shell'
 import {
   MAC_ENV,
   MAC_LAUNCH_ARGV,

@@ -7,7 +7,8 @@ import { errorText } from '../errors'
 import { isConflict, isPromptSafePath } from '../git/parse'
 import { type GitIo, git, gitOk, inRepo } from '../git/run'
 import { neighbour } from '../neighbour'
-import { busyFlag, openFile, openReason } from '../shell'
+import { busyFlag } from '../buttons'
+import { openFile, openReason } from '../shell'
 import { buildResult, isResolved, keepChoices, merge3, nextConflict, parseConflicts, splitLines } from './algo'
 
 // 開著的合併；開著的不是合併就是空的（path 是 ''）。

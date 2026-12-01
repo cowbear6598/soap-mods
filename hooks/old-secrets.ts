@@ -2,6 +2,7 @@
 // Keychain 的項目刪不掉（沒有 security、被拒絕）就留著，所以名稱照樣給 secret-guard.ts 擋。
 
 import type { Io } from './io'
+import { isObject } from './json'
 import { KEYCHAIN, OLD_KEYCHAIN, toHex } from './secret'
 
 const DB = { key: 'db.connections', service: 'soap-mods-db' }
@@ -11,18 +12,17 @@ const HTTP_PLAIN_KEYS = ['http.env', 'http.prompts']
 
 export const OLD_SECRET_NAMES = [DB.service, DB.key, HTTP.service, HTTP.key]
 
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const isInKeychain = (saved: unknown) => saved === KEYCHAIN || saved === OLD_KEYCHAIN
 
 // DB：連線的陣列，Keychain 的 account 是連線的 id。
 const dbAccounts = (raw: unknown) =>
-  (Array.isArray(raw) ? raw : []).flatMap(c => (isRecord(c) && typeof c.id === 'string' && isInKeychain(c.secret) ? [c.id] : []))
+  (Array.isArray(raw) ? raw : []).flatMap(c => (isObject(c) && typeof c.id === 'string' && isInKeychain(c.secret) ? [c.id] : []))
 
 // HTTP：session 資料夾 → 環境 → 變數名稱 → 記號，Keychain 的 account 是那三個接起來的十六進位。
 const httpAccounts = (raw: unknown) =>
-  Object.entries(isRecord(raw) ? raw : {}).flatMap(([root, envs]) =>
-    Object.entries(isRecord(envs) ? envs : {}).flatMap(([env, names]) =>
-      Object.entries(isRecord(names) ? names : {}).flatMap(([name, saved]) => (isInKeychain(saved) ? [toHex(`${root}\n${env}\n${name}`)] : [])),
+  Object.entries(isObject(raw) ? raw : {}).flatMap(([root, envs]) =>
+    Object.entries(isObject(envs) ? envs : {}).flatMap(([env, names]) =>
+      Object.entries(isObject(names) ? names : {}).flatMap(([name, saved]) => (isInKeychain(saved) ? [toHex(`${root}\n${env}\n${name}`)] : [])),
     ),
   )
 

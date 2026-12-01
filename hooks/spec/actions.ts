@@ -9,7 +9,8 @@ import { absPath, statStamp } from '../files/list'
 import { isPromptSafePath } from '../git/parse'
 import type { Io } from '../io'
 import { latestOnly } from '../latest'
-import { isConfirmed, removePath } from '../shell'
+import { isConfirmed } from '../buttons'
+import { removePath } from '../shell'
 import { planFixNote, planPath, readPlan, sortSpecs } from './parse'
 
 export type SpecIo = Io & {

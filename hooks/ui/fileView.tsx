@@ -2,7 +2,7 @@
 
 import type { FileView, FilesView } from '../../types'
 import { fileSteps } from '../files/list'
-import type { Actions, Press, Ui } from './actions'
+import type { Actions, Press, Ui } from './types'
 import { stepBar } from './stepBar'
 
 export function fileView(ui: Ui, shown: FileView, files: FilesView, a: Actions, press: Press) {

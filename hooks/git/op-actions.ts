@@ -3,7 +3,7 @@
 import type { MergeOp } from '../../types'
 import { OP_LABEL, SYNC_TIMEOUT_MS } from '../config'
 import { errorText } from '../errors'
-import { isConfirmed } from '../shell'
+import { isConfirmed } from '../buttons'
 import { type GitIo, gitOk } from './run'
 
 // abort／continue：成功跳 toast，失敗把錯誤留在 conflict 分頁，最後重讀狀態。

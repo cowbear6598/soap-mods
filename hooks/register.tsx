@@ -88,11 +88,12 @@ import {
 } from './mr/actions'
 import { patch } from './patch'
 import { type ServicesIo, pendingServices, refreshServices, runServiceAction } from './services/actions'
-import { armedNow, disarm, flashedNow, isWindows } from './shell'
+import { armedNow, disarm, flashedNow } from './buttons'
+import { isWindows } from './shell'
 import { type SpecIo, closeSpec, deleteSpec, doSpec, openSpec, reloadSpec } from './spec/actions'
 import { forgetOldSecrets } from './old-secrets'
 import { normalizeTabs } from './tabs'
-import type { Actions } from './ui/actions'
+import type { Actions } from './ui/types'
 import { type FocusIo, act, checkCover, checkPressed, focusInput, focusWhenShown, isPaneShown, leaveRow } from './ui/focus'
 import { renderPanel } from './ui/panel'
 import {
@@ -291,10 +292,11 @@ async function homeOf($: EngineInterface) {
 function spendIo($: EngineInterface): SpendIo {
   return {
     projectsDir: async () => {
-      const [config, home, profile] = await Promise.all([$.env.get('CLAUDE_CONFIG_DIR'), $.env.get('HOME'), $.env.get('USERPROFILE')])
-      const base = config || (home || profile ? `${home || profile}/.claude` : '')
+      const [configDir, homeEnv, profileEnv] = await Promise.all([$.env.get('CLAUDE_CONFIG_DIR'), $.env.get('HOME'), $.env.get('USERPROFILE')])
+      const userHome = homeEnv || profileEnv
+      const claudeDir = configDir || (userHome ? `${userHome}/.claude` : '')
 
-      return base === '' ? '' : `${base.replace(/[\\/]+$/, '')}/projects`
+      return claudeDir === '' ? '' : `${claudeDir.replace(/[\\/]+$/, '')}/projects`
     },
     list: abs => $.fs.list(abs),
     read: (abs, offset, length) => $.fs.read(abs, { offset, length }),
@@ -515,10 +517,10 @@ function loadTabOnce($: EngineInterface, id: TabId, subs: SubTabs, session: stri
 }
 
 // 換子分頁。Git 的 log、CI、MR 不在看的時候不讀，換過來才讀；Docs 的（計劃、wiki）換過去就重讀它。
-async function selectSubTab<T extends keyof SubTabs>($: EngineInterface, t: T, id: SubTabs[T]) {
+async function selectSubTab<T extends keyof SubTabs>($: EngineInterface, parent: T, id: SubTabs[T]) {
   const now = await settleTabs($)
-  await Promise.all([update($, subTabs, () => ({ ...now.subTabs, [t]: id })), leaveTab($)])
-  if (t === 'docs') await reloadDocsTab($, id as DocsSubTab)
+  await Promise.all([update($, subTabs, () => ({ ...now.subTabs, [parent]: id })), leaveTab($)])
+  if (parent === 'docs') await reloadDocsTab($, id as DocsSubTab)
   else if (id === 'log') await loadLog(gitIo($))
   else if (id === 'ci') await loadCi($)
   else if (id === 'mr') await loadMr($)
@@ -526,20 +528,20 @@ async function selectSubTab<T extends keyof SubTabs>($: EngineInterface, t: T, i
 
 // branch 分頁的 log 按鈕：換到 log 分頁看那個分支，從最近的 LOG_PAGE 筆開始。
 // 按目前分支那列就是回到「跟著目前分支」，之後切分支 log 也跟著換。
-async function viewLog($: EngineInterface, b: GitBranch) {
+async function viewLog($: EngineInterface, branch: GitBranch) {
   dropLog()
-  await update($, log, () => ({ ...EMPTY_LOG, ref: b.isCurrent ? '' : branchRef(b) }))
+  await update($, log, () => ({ ...EMPTY_LOG, ref: branch.isCurrent ? '' : branchRef(branch) }))
   await selectSubTab($, 'git', 'log')
 }
 
 function actionsFor($: EngineInterface, surface: RenderSurface): Actions {
   return {
     selectTab: id => selectTab($, id),
-    selectSubTab: (t, id) => selectSubTab($, t, id),
+    selectSubTab: (parent, id) => selectSubTab($, parent, id),
     selectRepo: name => selectRepoTab($, name),
     selectWorktree: root => selectWorktree(gitIo($), root),
     readWorktreeMenu: () => readWorktreeMenu(gitIo($)),
-    toggleMenu: (key, isOpen) => update($, openMenu, m => (isOpen ? key : m === key ? '' : m)),
+    toggleMenu: (key, isOpen) => update($, openMenu, openKey => (isOpen ? key : openKey === key ? '' : openKey)),
     openDiff: path => openDiff(gitIo($), path),
     openMerge: path => openMerge(gitIo($), path),
     showFilePage: page => update($, filePage, () => page),
@@ -551,26 +553,26 @@ function actionsFor($: EngineInterface, surface: RenderSurface): Actions {
     switchBranch: (name, isRemote) => switchBranch(gitIo($), name, isRemote),
     deleteBranch: (name, isRemote) => deleteBranch(gitIo($), name, isRemote),
     syncBranches: kind => syncBranches(gitIo($), kind),
-    viewLog: b => viewLog($, b),
+    viewLog: branch => viewLog($, branch),
     copyBranchName: name => copyBranchName(gitIo($), name, surface),
     searchLog: text => searchLog(gitIo($), text),
     showLogPage: page => loadLog(gitIo($), { isFresh: false, page }),
     showDiffPage: async (place, id, page) => {
-      await update($, diffPages, p => ({ ...p, [place]: { id, page } }))
+      await update($, diffPages, before => ({ ...before, [place]: { id, page } }))
       await scrollTop($)
     },
-    openCommit: c => openCommits(gitIo($), [c]),
-    toggleRangePick: () => update($, log, l => ({ ...l, isPicking: !l.isPicking, rangeStart: '' })),
-    pickRange: c => pickRange(gitIo($), c),
+    openCommit: commit => openCommits(gitIo($), [commit]),
+    toggleRangePick: () => update($, log, before => ({ ...before, isPicking: !before.isPicking, rangeStart: '' })),
+    pickRange: commit => pickRange(gitIo($), commit),
     closeCommit: () => setLog($, NO_COMMIT),
-    openCommitDiff: (commits, f, files) => openCommitDiff(gitIo($), commits, f, files),
+    openCommitDiff: (commits, file, files) => openCommitDiff(gitIo($), commits, file, files),
     stepDiffFile: step => stepDiffFile(gitIo($), step),
     closeCover: () => closeCover($),
     abortOp: () => abortOp(gitIo($)),
     cancelAbort: () => disarm(baseIo($)),
     continueOp: () => continueOp(gitIo($)),
     // 不等它做完：停掉、重跑要好幾秒，按鈕先換成「Stopping…」。
-    runServiceAction: (s, action) => void runServiceAction(servicesIo($), s, action),
+    runServiceAction: (service, action) => void runServiceAction(servicesIo($), service, action),
     dismissServiceError: () => setServices($, { actionError: '' }),
     openDir: dir => loadFiles(filesIo($), dir),
     openFile: path => Promise.all([setFiles($, NO_FILE_MENU), showFile(filesIo($), path)]),
@@ -605,22 +607,22 @@ function actionsFor($: EngineInterface, surface: RenderSurface): Actions {
     },
     openCiRef: ref => openRef(ciIo($), ref),
     closeCiRef: () => closeRef(ciIo($)),
-    openPipeline: p => openPipeline(ciIo($), p),
+    openPipeline: pipeline => openPipeline(ciIo($), pipeline),
     closeCiPipeline: () => closePipeline(ciIo($)),
-    openCiJob: j => openJob(ciIo($), j),
+    openCiJob: job => openJob(ciIo($), job),
     closeCiJob: () => closeJob(ciIo($)),
     refreshCi: () => pressRefreshCi(ciIo($)),
     saveCiToken: text => saveCiToken(ciIo($), text),
     toggleCiToken: isOpen => toggleCiToken(ciIo($), isOpen),
     retryCiPipeline: () => retryCiPipeline(ciIo($)),
     openCiLink: url => openCiLink(ciIo($), url),
-    actOnCiJob: (j, kind) => actOnJob(ciIo($), j, kind),
+    actOnCiJob: (job, kind) => actOnJob(ciIo($), job, kind),
     openMr: iid => openMr(mrIo($), iid),
     closeMr: () => closeMr(mrIo($)),
     refreshMr: () => pressRefreshMr(mrIo($)),
     approveMr: isApprove => approveMr(mrIo($), isApprove),
     mergeMr: () => mergeMr(mrIo($)),
-    applyMrSuggestion: s => applySuggestion(mrIo($), s),
+    applyMrSuggestion: suggestion => applySuggestion(mrIo($), suggestion),
     toggleMrResolved: () => toggleMrResolved(mrIo($)),
     openMrLink: url => openMrLink(mrIo($), url),
     editChunks: edit => editChunks(gitIo($), edit),
@@ -713,7 +715,7 @@ export const register: Register = on => {
   on('tool.call', { tool: 'Edit' }, async ($, e, next) => checkWrite(baseIo($), asText(e.file_path), await next(e))).catch(($, e, next) => next(e))
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const [tabs, v, isRemoteOpen, bf, bq, fp, sv, fileList, specs, wikiView, wf, ciView, mrView, lg, lq, shown, sentWiki, pages, menu, usage, now, session] = await Promise.all([
+    const [tabs, gitView, isRemoteOpen, openBranchFolders, branchSearch, shownFilePage, servicesView, filesView, specView, wikiView, openWikiFolders, ciView, mrView, logView, logSearch, shownCover, wikiSentRecord, shownDiffPages, openMenuKey, usage, now, session] = await Promise.all([
       readTabs($),
       read($, view),
       read($, showRemote),
@@ -743,11 +745,11 @@ export const register: Register = on => {
     loadTabOnce($, activeTab, subs, session)
     const isWikiShown = activeTab === 'docs' && subs.docs === 'wiki'
     // 只有開著時才問：Files 的 ⋯ 選單（Show in Explorer 還是 Finder，問一次就記著）、Wiki 子分頁的模型選單。
-    const [onWindows, current] = await Promise.all([fileList.menu !== '' && isWindows(baseIo($)), isWikiShown ? currentModel(wikiIo($)) : ('' as const)])
+    const [isOnWindows, wikiModel] = await Promise.all([filesView.menu !== '' && isWindows(baseIo($)), isWikiShown ? currentModel(wikiIo($)) : ('' as const)])
     // 這段對話送過的頁面。
-    const sent = sentWiki.conversation === session ? sentWiki.pages : []
-    const sub = shownSub(activeTab, subs)
-    const fio = focusIo($)
+    const sentPages = wikiSentRecord.conversation === session ? wikiSentRecord.pages : []
+    const shownSubTab = shownSub(activeTab, subs)
+    const focus = focusIo($)
     const tree = renderPanel(
       $.ui.resolve(e),
       {
@@ -756,22 +758,22 @@ export const register: Register = on => {
         bodyColumns: e.props.bodyColumns,
         tab: activeTab,
         subTabs: subs,
-        view: v,
+        view: gitView,
         showRemote: isRemoteOpen,
-        branchFolders: bf,
-        branchQuery: bq,
-        filePage: fp,
-        diffPages: pages,
+        branchFolders: openBranchFolders,
+        branchQuery: branchSearch,
+        filePage: shownFilePage,
+        diffPages: shownDiffPages,
         syncing: syncingNow(),
         switching: switchingNow(),
-        services: sv,
-        files: fileList,
-        isWindows: onWindows,
-        spec: specs,
+        services: servicesView,
+        files: filesView,
+        isWindows: isOnWindows,
+        spec: specView,
         wiki: wikiView,
-        wikiFolders: wf,
-        currentModel: current,
-        wikiSent: sent,
+        wikiFolders: openWikiFolders,
+        currentModel: wikiModel,
+        wikiSent: sentPages,
         isDistilling: distilling(),
         ci: ciView,
         ciSaving: ciSavingNow(),
@@ -783,29 +785,29 @@ export const register: Register = on => {
         servicePending: pendingServices(),
         armed: armedNow(),
         flashed: flashedNow(),
-        log: lg,
-        logQuery: lq,
-        cover: shown,
+        log: logView,
+        logQuery: logSearch,
+        cover: shownCover,
         isMergeBusy: mergeBusy(),
         usage: usage?.rateLimits ?? [],
         session: usage,
         spend: spendNow(),
         now,
-        openMenu: menu,
+        openMenu: openMenuKey,
       },
       actionsFor($, e.surface),
       (fn, ringKey) => {
-        const run = act(fio, fn, ringKey)
+        const pressAction = act(focus, fn, ringKey)
 
         // 按了開著的選單以外的（它的選項、別的按鈕、換分頁）就先收起來；按它自己是開合，交給它。
-        return async e => {
-          if (menu !== '' && e.element !== menu) await update($, openMenu, () => '')
-          await run(e)
+        return async pressEvent => {
+          if (openMenuKey !== '' && pressEvent.element !== openMenuKey) await update($, openMenu, () => '')
+          await pressAction(pressEvent)
         }
       },
     )
-    checkPressed(fio, tree, now, activeTab, sub)
-    checkCover(fio, shown.kind, now, activeTab, sub)
+    checkPressed(focus, tree, now, activeTab, shownSubTab)
+    checkCover(focus, shownCover.kind, now, activeTab, shownSubTab)
 
     return tree
   })

@@ -7,7 +7,7 @@ import { EMPTY_MR } from '../defaults'
 import { errorText } from '../errors'
 import { type GitLabIo, TokenRefused, api, isDue, openGitLabLink, repoProject } from '../gitlab'
 import { latestOnly } from '../latest'
-import { busyFlag, isConfirmed, pressFlag } from '../shell'
+import { busyFlag, isConfirmed, pressFlag } from '../buttons'
 import {
   applyLines,
   approvalsUrl,

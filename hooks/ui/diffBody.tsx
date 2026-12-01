@@ -6,7 +6,7 @@ import { CODE_MAX_CHARS, DIFF_LINE_MAX_CHARS, DIFF_PAGE_ROWS, DIFF_STYLE } from 
 import type { DiffRow, LineRow } from '../git/wordDiff'
 import { markWords, parseDiffRows } from '../git/wordDiff'
 import { clampPage, truncate } from '../text'
-import type { Ui } from './actions'
+import type { Ui } from './types'
 
 const ROW_STYLE = {
   add: { mark: '+', ...DIFF_STYLE.add },

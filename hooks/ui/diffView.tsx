@@ -4,7 +4,7 @@
 import type { DiffPage, DiffPaneView } from '../../types'
 import { KIND_STYLE } from '../config'
 import { commitsLabel } from '../git/parse'
-import type { Actions, Press, Ui } from './actions'
+import type { Actions, Press, Ui } from './types'
 import type { Widgets } from './widgets'
 import { stepBar } from './stepBar'
 

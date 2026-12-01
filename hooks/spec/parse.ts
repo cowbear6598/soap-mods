@@ -68,7 +68,7 @@ function blockScalar(style: string, lines: string[]): string {
 }
 
 /** The top-level keys of `text` with their values, and what could not be read, as `line N: …`. */
-export function parseYaml(text: string): { values: Map<string, Value | null>; errors: string[] } {
+function parseYaml(text: string): { values: Map<string, Value | null>; errors: string[] } {
   const lines = text.replace(/\r\n?/g, '\n').split('\n')
   const values = new Map<string, Value | null>()
   const errors: string[] = []

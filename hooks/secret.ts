@@ -5,7 +5,7 @@
 
 import { KEYCHAIN_TIMEOUT_MS } from './config'
 import type { Io } from './io'
-import { powershellArgv } from './services/scan'
+import { powershellArgv } from './powershell'
 import { isWindows, runOk } from './shell'
 
 export type SecretRef = { service: string; account: string }

@@ -9,7 +9,7 @@ import type { RenderChildren } from 'claude-code'
 import type { MergeChoice, MergeOp, MergeView } from '../../types'
 import { KIND_STYLE, MERGE_COLUMN_WIDTH, MERGE_CONTEXT } from '../config'
 import { choose, chooseAll, chunkResult, takesSide, toggleApplied } from '../merge/algo'
-import type { Actions, Press, Ui } from './actions'
+import type { Actions, Press, Ui } from './types'
 import { backButton } from './stepBar'
 
 // isBusy：正在套用或用某一邊解掉。op 是進行中的操作（rebase 時提醒 ours／theirs 是反的）。

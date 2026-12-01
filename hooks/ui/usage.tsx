@@ -2,7 +2,7 @@ import type { RenderChildren } from 'claude-code'
 
 import { ACTIVE_BG, DANGER, GOOD, USAGE_BAR_EMPTY, USAGE_BAR_FULL, USAGE_BAR_PX, USAGE_WINDOWS, WARN } from '../config'
 import type { Spend } from '../spend'
-import type { SessionFigures, UsageReading } from './actions'
+import type { SessionFigures, UsageReading } from './types'
 import { stretchedSvg } from './svg'
 import type { Widgets } from './widgets'
 

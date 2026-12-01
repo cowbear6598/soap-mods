@@ -3,6 +3,7 @@
 // 這裡只放純邏輯和 PowerShell 腳本；動作在 register.tsx，畫面在 ui/tabs/services.tsx。
 
 import type { ScanProc, ScanResult, Service } from '../../types'
+import { powershellArgv } from '../powershell'
 
 // 掃描：列出所有程序（含工作目錄）、在 LISTEN 的 port，以及掃描程序自己往上的祖先（就是引擎本身，絕不能列出或停掉）。
 // Windows 拿別的程序的工作目錄要讀它的 PEB，所以編一小段 C#，編好的 dll 留在 %TEMP% 下次直接載入。
@@ -113,21 +114,6 @@ while ($queue.Count -gt 0) {
 foreach ($id in $tree) { Stop-Process -Id $id -Force -ErrorAction SilentlyContinue }
 if (Get-Process -Id $root -ErrorAction SilentlyContinue) { throw "Could not stop process $root." }
 `
-
-// powershell -EncodedCommand 吃 UTF-16LE 的 base64。
-function encodePowerShell(script: string) {
-  let bin = ''
-  for (let i = 0; i < script.length; i++) {
-    const c = script.charCodeAt(i)
-    bin += String.fromCharCode(c & 0xff, c >> 8)
-  }
-
-  return btoa(bin)
-}
-
-export function powershellArgv(script: string) {
-  return ['powershell', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encodePowerShell(script)]
-}
 
 // 掃描定時跑，編碼好的指令先備好。
 export const SCAN_ARGV = powershellArgv(SCAN_SCRIPT)
@@ -336,7 +322,7 @@ function cutBuildDirs(segs: string[], skip: number) {
 // 參數裡的路徑），只留 session 資料夾底下的，切掉建置產物那幾層，取最深的那一個的名字。
 // 不看是什麼語言：go run ./inventory-service、cargo 的 target/debug/api.exe、IDE 跑 Java 的
 // target/classes、dotnet 的 bin/Debug/Api.exe 都會走到專案自己的資料夾。都沒有就是 session 資料夾的名字。
-export function serviceName(procs: ScanProc[], sessionCwd: string) {
+function serviceName(procs: ScanProc[], sessionCwd: string) {
   const root = normPath(sessionCwd)
   const skip = segments(sessionCwd).length
   // 檔案算它所在的資料夾；最後一段有副檔名就當作檔案（Api.exe、server.js）。
